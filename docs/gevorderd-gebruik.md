@@ -42,16 +42,48 @@ from studentprognose import (
 ```python
 from studentprognose import run_pipeline_cli
 
-# Zelfde als de CLI — start de volledige pipeline inclusief ETL
-run_pipeline_cli(["studentprognose", "-d", "c", "-y", "2025", "-w", "10"])
+# Zelfde als de CLI — start de volledige pipeline inclusief ETL (CWF-model, de standaard)
+run_pipeline_cli(["studentprognose", "-y", "2025", "-w", "10"])
 
-# Of sla ETL over als de data al verwerkt is
+# Of sla ETL over als de data al verwerkt is, en kies een ander model met -d
 run_pipeline_cli(["studentprognose", "--noetl", "-d", "c", "-y", "2025", "-w", "10"])
 ```
 
 ### Cloud-gebruik (data al in-memory)
 
 Gebruik `run_pipeline_from_dataframes` als je de data al geladen hebt, bijvoorbeeld vanuit Azure Blob Storage of Amazon S3. De ETL-stap wordt volledig overgeslagen.
+
+!!! note "Geef `dataset` in Python altijd expliciet mee"
+    De CLI draait zonder `-d` het CWF-model, maar de Python-API is bewust niet meeveranderd: zonder `dataset` draaien `run_pipeline_from_dataframes` en `build_dashboard_from_dataframes` nog steeds beide sporen (`DataOption.BOTH_DATASETS`), zodat bestaande scripts en notebooks blijven werken. Kies dus zelf: `DataOption.CWF` voor het standaardmodel, of `CUMULATIVE`, `INDIVIDUAL` of `BOTH_DATASETS`.
+
+#### Het CWF-model vanuit Python
+
+Met `dataset=DataOption.CWF` draait het [CWF-model](methodologie/cwf.md), het standaardmodel van de CLI. Geef naast de cumulatieve data ook de eerstejaars-studentaantallen mee; die zijn voor CWF verplicht.
+
+```python
+import pandas as pd
+from studentprognose import run_pipeline_from_dataframes, DataOption
+
+df_cum = pd.read_csv("vooraanmeldingen_cumulatief.csv", sep=";", skiprows=[1])
+df_counts = pd.read_excel("student_count_first-years.xlsx")
+
+result = run_pipeline_from_dataframes(
+    year=2025,
+    week=16,
+    data_cumulative=df_cum,
+    data_student_numbers=df_counts,   # Collegejaar, Croho groepeernaam, Herkomst, Examentype, Aantal_studenten
+    dataset=DataOption.CWF,
+    save_output=False,
+)
+
+week = result[(result["Collegejaar"] == 2025) & (result["Weeknummer"] == 16)]
+print(week[["Croho groepeernaam", "Herkomst", "Prognose_cwf",
+            "cwf_ondergrens", "cwf_bovengrens", "cwf_betrouwbaarheid"]])
+```
+
+`build_dashboard_from_dataframes(..., dataset=DataOption.CWF)` schrijft daarnaast een CWF-dashboard met interval en labels. `skip_years` en `tune` worden voor CWF niet ondersteund.
+
+#### Het cumulatieve spoor vanuit Python
 
 ```python
 import pandas as pd
@@ -95,29 +127,6 @@ result = run_pipeline_from_dataframes(
     dataset=DataOption.CUMULATIVE,
 )
 ```
-
-#### Het CWF-model vanuit Python
-
-Met `dataset=DataOption.CWF` draait het [CWF-model](methodologie/cwf.md). Geef naast de cumulatieve data ook de eerstejaars-studentaantallen mee; die zijn voor CWF verplicht.
-
-```python
-from studentprognose import run_pipeline_from_dataframes, DataOption
-
-result = run_pipeline_from_dataframes(
-    year=2025,
-    week=16,
-    data_cumulative=df_cum,
-    data_student_numbers=df_counts,   # Collegejaar, Croho groepeernaam, Herkomst, Examentype, Aantal_studenten
-    dataset=DataOption.CWF,
-    save_output=False,
-)
-
-week = result[(result["Collegejaar"] == 2025) & (result["Weeknummer"] == 16)]
-print(week[["Croho groepeernaam", "Herkomst", "Prognose_cwf",
-            "cwf_ondergrens", "cwf_bovengrens", "cwf_betrouwbaarheid"]])
-```
-
-`build_dashboard_from_dataframes(..., dataset=DataOption.CWF)` schrijft daarnaast een CWF-dashboard met interval en labels. `skip_years` en `tune` worden voor CWF niet ondersteund.
 
 !!! warning "`year`/`week` moeten binnen je trainingsdata vallen"
     `run_pipeline_from_dataframes` controleert — net als de CLI — of `year` en `week`
@@ -175,7 +184,7 @@ print(f"Dashboards geschreven naar {output_dir}")
 
 Het cumulatieve dashboard laat zien hoe goed het model presteert: de fout per
 opleidingsgrootte en per examentype, vergeleken met een naïeve voorspelling (zie
-[Output lezen](output-begrijpen.md#cumulatief-dashboard-cumulativedashboardhtml)). Die fout
+[Output lezen](output-begrijpen.md#foutanalyse-op-de-modelpaginas)). Die fout
 valt alleen te meten voor jaren waarvan de realisatie in `data_student_numbers` zit. Geef
 een **lijst jaren** mee voor een backtest; het laatste jaar is het voorspeljaar:
 

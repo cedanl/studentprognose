@@ -1,31 +1,36 @@
 # Studentprognose
 
-**Studentprognose** voorspelt hoeveel eerstejaars zich uiteindelijk inschrijven — maanden vooruit, op basis van je eigen (voor)aanmelddata. Het is een open-source tool van CEDA/Npuls die tijdreeksmodellen (SARIMA), machine learning (XGBoost) en een ratio-model combineert tot één ensemble-voorspelling.
+**Studentprognose** voorspelt hoeveel eerstejaars zich uiteindelijk inschrijven — maanden vooruit, op basis van je eigen (voor)aanmelddata. Het is een open-source tool van CEDA/Npuls. Het standaardmodel, het **CWF-model**, geeft per opleiding niet alleen een verwacht aantal, maar ook een **bandbreedte** (95%-predictie-interval) en een **betrouwbaarheidslabel** (Groen/Oranje/Rood): je ziet meteen hoe zwaar je op elke prognose kunt leunen.
 
-<iframe src="assets/plots/whatif_funnel.html" width="100%" height="420" frameborder="0" style="border-radius: 8px;"></iframe>
+<iframe src="assets/plots/whatif_cwf.html" width="100%" height="520" frameborder="0" style="border-radius: 8px;"></iframe>
 
-*Van vooraanmelders op een peilmoment naar het verwachte aantal inschrijvingen — voorbeeld op de meegeleverde demodata.*
+*Van de aanmeldingen op een peilmoment naar een prognose met interval en label — rekenvoorbeeld op synthetische data. Zie [Draaien & CLI](aan-de-slag.md#wat-voorspelt-w-16-y-2024) voor de uitleg.*
 
 ## Snel beginnen
 
 ```bash
 uv tool install studentprognose   # zie Installeren voor uv/pip/Windows
 studentprognose init              # projectmap aanmaken + optioneel demodata downloaden
-studentprognose -d c -y 2024      # eerste prognose (cumulatief spoor)
+studentprognose -y 2024 -w 6      # eerste prognose (CWF-model, de standaard)
 ```
 
-`init` vraagt of je **demodata** wilt downloaden (6 MB, beide sporen) zodat je direct kunt starten zonder eigen data. Details in **[Installeren](installeren.md)** en de **[Snelstart](snelstart.md)** (5 minuten).
+`init` vraagt of je **demodata** wilt downloaden (6 MB) zodat je direct kunt starten zonder eigen data. Details in **[Installeren](installeren.md)** en de **[Snelstart](snelstart.md)** (5 minuten).
 
 ## Wat doet de tool?
 
-Je kiest een **peilweek** en een **collegejaar**, en de tool geeft een prognose van het uiteindelijke aantal inschrijvingen. Onder water lopen tot drie sporen, afhankelijk van je data, plus het zelfstandige CWF-model:
+Je kiest een **peilweek** en een **collegejaar**, en de tool geeft een prognose van het uiteindelijke aantal inschrijvingen. Standaard doet het [CWF-model](methodologie/cwf.md) dat: het kijkt welk deel van de mensen die nu in de aanmeldpijplijn zitten zich in eerdere jaren echt inschreef, en hoe zeker die verhouding is.
 
-| Modus | Vlag | Databron | Wat het doet |
+| Model | Vlag | Databron | Wat het doet |
 |-------|------|----------|--------------|
-| Cumulatief | `-d c` | Studielink-telbestanden | Trekt de aanmeldcurve door naar het einde van het seizoen |
+| **CWF** (standaard) | `-d cwf` | Studielink-telbestanden + oktobertelling | Voorspelt de eindinstroom met een predictie-interval en een betrouwbaarheidslabel (Groen/Oranje/Rood) |
+
+De oorspronkelijke modellen blijven beschikbaar, bijvoorbeeld om te vergelijken met eerdere prognoses of als je geen oktobertelling hebt (dan werkt alleen het individuele spoor):
+
+| Model | Vlag | Databron | Wat het doet |
+|-------|------|----------|--------------|
+| Cumulatief | `-d c` | Studielink-telbestanden + oktobertelling | Trekt de aanmeldcurve door met SARIMA en vertaalt die met XGBoost naar inschrijvingen |
 | Individueel | `-d i` | Osiris/Usis per student | Schat per aanmelder de inschrijfkans, telt die op |
-| Beide | `-d b` | Beide bronnen (standaard) | Combineert beide sporen tot één ensemble-voorspelling |
-| CWF | `-d cwf` | Studielink-telbestanden + oktobertelling | Voorspelt de eindinstroom met een predictie-interval en een betrouwbaarheidslabel (Groen/Oranje/Rood) — zie [CWF-model](methodologie/cwf.md) |
+| Beide | `-d b` | Alle bronnen | Combineert het cumulatieve en individuele spoor tot één ensemble-voorspelling |
 
 Zie [Methodologie](methodologie/index.md) voor de uitleg per model en [Begrippen](begrippen.md) voor onbekende termen.
 
@@ -33,7 +38,7 @@ Zie [Methodologie](methodologie/index.md) voor de uitleg per model en [Begrippen
 
 Naast Excel-bestanden genereert de tool desgewenst interactieve dashboards (`--dashboard`):
 
-![Cumulatief dashboard met kerncijfers en fout naar opleidingsgrootte en examentype](assets/cumulatief-dashboard.png)
+![CWF-dashboard met de tegels per betrouwbaarheidslabel, de dekking van het interval en de tabel met prognose en interval per opleiding × herkomst](assets/cwf-dashboard.png)
 
 Zie [Output lezen](output-begrijpen.md) voor uitleg van elk cijfer en wanneer je een prognose wel of niet moet vertrouwen.
 

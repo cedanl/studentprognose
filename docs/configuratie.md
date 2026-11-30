@@ -1,7 +1,7 @@
 # Configuratie
 
 !!! tip "Snelste route"
-    De meeste gebruikers hoeven alleen hun eigen instelling (`institution_filter`) en eventueel een `numerus_fixus` in te stellen. Alle andere secties kunnen op hun standaardwaarde blijven staan.
+    De meeste gebruikers hoeven alleen hun eigen instelling (`institution_filter`) en eventueel een `numerus_fixus` in te stellen. Voor het CWF-model (de standaard) loop je daarnaast [`cwf_params`](#model_configcwf_params-het-cwf-model) na als je een uitzonderlijk jaar in je historie hebt of een nieuwe opleiding start. Alle andere secties kunnen op hun standaardwaarde blijven staan.
 
 De pipeline wordt geconfigureerd via `configuration/configuration.json`.
 
@@ -17,16 +17,19 @@ Omdat de pipeline standaardwaarden inbouwt, hoef je alleen te specificeren wat a
 
 ```json
 {
+    "institution_filter": ["21PC"],
     "numerus_fixus": {
-        "B Geneeskunde": 340
+        "56551": 340
     },
-    "ensemble_override_cumulative": [
-        "B Geneeskunde"
-    ]
+    "model_config": {
+        "cwf_params": {
+            "year_weight_overrides": { "2021": 0.5 }
+        }
+    }
 }
 ```
 
-Alle overige velden — paden, kolomnamen, modelparameters, ensemble-gewichten — vallen terug op de ingebakken standaardwaarden. Voer `studentprognose init` uit om een volledig ingevuld startbestand te krijgen dat je als referentie kunt gebruiken.
+Dit scoopt de teldata op één instelling, geeft één numerus-fixusopleiding een capaciteit (op Isatcode) en laat het CWF-model collegejaar 2021 half zo zwaar wegen. Alle overige velden — paden, kolomnamen, modelparameters, ensemble-gewichten — vallen terug op de ingebakken standaardwaarden. Voer `studentprognose init` uit om een volledig ingevuld startbestand te krijgen dat je als referentie kunt gebruiken.
 
 ## Hoe configuratie laden werkt
 
@@ -58,7 +61,7 @@ Het bestand heeft de onderstaande secties. De kolom **Pas je aan?** geeft aan ho
 
 ## `numerus_fixus`
 
-Een object met **programmasleutels** als keys en het maximale inschrijvingsaantal (de NF-capaciteit) als waarde. Numerus-fixus-opleidingen krijgen een aparte behandeling: een eigen regressor (los van de gedeelde pool), een capaciteitsplafond op de voorspelling, en aparte foutrapportage.
+Een object met **programmasleutels** als keys en het maximale inschrijvingsaantal (de NF-capaciteit) als waarde. Numerus-fixus-opleidingen krijgen een aparte behandeling. Het CWF-model kapt de som van de prognoses en bovengrenzen af op de capaciteit en laat numerus-fixusbachelors niet lenen van andere opleidingen (zie [CWF-model](methodologie/cwf.md#vergelijkbare-opleidingen-de-pool)). Het cumulatieve spoor gebruikt een eigen regressor (los van de gedeelde pool), een capaciteitsplafond en aparte foutrapportage.
 
 ```json
 {
@@ -69,12 +72,12 @@ Een object met **programmasleutels** als keys en het maximale inschrijvingsaanta
 }
 ```
 
-Als de gesommeerde voorspelling het maximum overschrijdt, wordt het overschot afgetrokken van de NL-herkomstgroep — zie [Ratio-model](methodologie/ratio-model.md) voor de achtergrond van die keuze. Opleidingen die hier niet staan worden niet gecapped.
+Als in het cumulatieve spoor de gesommeerde voorspelling het maximum overschrijdt, wordt het overschot afgetrokken van de NL-herkomstgroep — zie [Ratio-model](methodologie/ratio-model.md) voor de achtergrond van die keuze. Opleidingen die hier niet staan worden niet gecapped.
 
 !!! danger "De sleutel moet exact matchen met de programmakolom (`Croho groepeernaam`)"
     De NF-behandeling grijpt **alleen** aan als de sleutel exact overeenkomt met een waarde in de programmakolom van je data. Welk formaat dat is, hangt af van je instelling:
 
-    - **Cumulatief spoor** — de programmakolom bevat sinds de Isatcode-migratie de numerieke **Isatcode** (CROHO-code, bijv. `56604`). Gebruik dan de Isatcode als sleutel.
+    - **CWF-model en cumulatief spoor** — de programmakolom bevat sinds de Isatcode-migratie de numerieke **Isatcode** (CROHO-code, bijv. `56604`). Gebruik dan de Isatcode als sleutel.
     - **Individueel spoor / legacy** — de programmakolom bevat de **leesbare opleidingsnaam** (bijv. `"B Geneeskunde"`). Gebruik dan de naam als sleutel.
 
     Het dtype maakt niet uit: een numerieke sleutel wordt automatisch als getal geïnterpreteerd (`"56604"` en `56604` zijn equivalent). Dat geldt zowel voor de CLI als voor de Python-API (`run_pipeline_from_dataframes`, bijvoorbeeld in een notebook). JSON kent geen inline-commentaar, dus noteer de leesbare naam bij voorkeur in je eigen documentatie of changelog naast de Isatcode.
@@ -112,6 +115,27 @@ Het filter grijpt aan op **load-tijd**, vóór preprocessing, zodat zowel de tra
     Komt een opgegeven code in het geheel niet voor in de data, dan stopt de pipeline met een duidelijke foutmelding (en de lijst van beschikbare instellingen) in plaats van stil een lege dataset te verwerken. Komt een code wél gedeeltelijk voor, dan zie je een waarschuwing voor de ontbrekende codes.
 
 Je kunt deze config-waarde op de commandline overschrijven met de vlag [`--institution`](aan-de-slag.md#-institution) — handig om snel voor één instelling te draaien zonder de config aan te passen.
+
+## `model_config.cwf_params` — het CWF-model
+
+De parameters van het [CWF-model](methodologie/cwf.md), het standaardmodel. De standaardwaarden zijn een goed startpunt. Twee sleutels zijn het waard om na te lopen voor je eigen instelling:
+
+- **`year_weight_overrides`**: zat er een uitzonderlijk jaar in je historie (bijv. een coronajaar)? Geef het een lager gewicht, bijv. `{"2021": 0.5}`.
+- **`predefined_priors`**: start er een nieuwe opleiding zonder historie? Geef de verwachte instroom per examentype en herkomst op. Zonder prior leunt de prognose volledig op vergelijkbare opleidingen en krijgt hij label Rood.
+
+```json
+"model_config": {
+    "cwf_params": {
+        "year_weight_overrides": { "2021": 0.5 },
+        "predefined_priors": { "34567": { "Bachelor": { "NL": 40, "EER": 10 } } }
+    }
+}
+```
+
+Alle parameters, met hun betekenis, staan in de [referentie](configuratie-referentie.md#cwf_params). Ongeldige waarden of onbekende sleutels stoppen de run met een foutmelding. In de [grafische interface](gui.md) bewerk je de belangrijkste parameters via de kaart *CWF-model*.
+
+!!! note "Alleen voor het ensemble (`-d b`)"
+    De twee secties hieronder sturen het ensemble van het cumulatieve en individuele spoor. Draai je het CWF-model (de standaard), dan hebben ze geen effect.
 
 ## `ensemble_override_cumulative` — ensemble-uitzondering per opleiding
 
@@ -152,24 +176,6 @@ De waarde in de demo-configuratie is Radboud-specifiek. **Vervang of maak deze l
 
 !!! tip "In de grafische interface bewerk je deze lijst via een kaart"
     Werk je via de [grafische interface](gui.md), dan biedt de tab **Geavanceerd** een kaart *Uitgesloten van combined-modus* met dezelfde zoekbare opleiding-keuzelijst (Isatcode of vrij getypte naam).
-
-## `model_config.cwf_params` — het CWF-model
-
-Alleen relevant als je met `-d cwf` het [CWF-model](methodologie/cwf.md) draait. De standaardwaarden zijn een goed startpunt. Twee sleutels zijn het waard om na te lopen voor je eigen instelling:
-
-- **`year_weight_overrides`**: zat er een uitzonderlijk jaar in je historie (bijv. een coronajaar)? Geef het een lager gewicht, bijv. `{"2021": 0.5}`.
-- **`predefined_priors`**: start er een nieuwe opleiding zonder historie? Geef de verwachte instroom per examentype en herkomst op. Zonder prior leunt de prognose volledig op vergelijkbare opleidingen en krijgt hij label Rood.
-
-```json
-"model_config": {
-    "cwf_params": {
-        "year_weight_overrides": { "2021": 0.5 },
-        "predefined_priors": { "34567": { "Bachelor": { "NL": 40, "EER": 10 } } }
-    }
-}
-```
-
-Alle parameters, met hun betekenis, staan in de [referentie](configuratie-referentie.md#cwf_params). Ongeldige waarden of onbekende sleutels stoppen de run met een foutmelding. In de [grafische interface](gui.md) bewerk je de belangrijkste parameters via de kaart *CWF-model*.
 
 ## Overige secties (referentie)
 

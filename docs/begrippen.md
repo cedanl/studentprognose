@@ -12,16 +12,17 @@ Een korte woordenlijst van termen die in deze documentatie terugkomen. Kom je ee
 | **(Voor)aanmelding** | Een aanmelding via Studielink die (nog) geen inschrijving is. Niet elke aanmelder schrijft zich in. |
 | **Conversie / yield** | Het aandeel aanmelders dat uiteindelijk inschrijft. |
 
-## De twee sporen
+## Modellen kiezen
 
-De tool kan langs twee routes voorspellen, afhankelijk van je data:
+De tool kan langs meerdere routes voorspellen. Standaard draait het CWF-model; de andere kies je met `-d`:
 
 | Term | In gewone taal |
 |------|----------------|
+| **CWF-model** (`-d cwf`, standaard) | Voorspelt de eindinstroom uit de huidige aanmeldingen × de verhouding instroom/aanmeldingen van eerdere jaren, met een onzekerheidsmarge en een betrouwbaarheidslabel. Zie [CWF-model](methodologie/cwf.md). |
+| **Oktobertelling** | De werkelijke eerstejaarsinstroom per jaar, opleiding en herkomst, door je instelling aangeleverd (`oktober_bestand.xlsx`). Het CWF-model en het cumulatieve spoor leren hiervan. |
 | **Cumulatief spoor** (`-d c`) | Werkt met de opgetelde aanmeldaantallen per opleiding en week (Studielink-telbestanden). Trekt de aanmeldcurve door naar het einde van het seizoen. |
-| **Individueel spoor** (`-d i`) | Werkt met één regel per aanmelder (Osiris/Usis). Schat per persoon de kans op inschrijving en telt die op. |
-| **Beide** (`-d b`) | Draait beide sporen en combineert ze tot één [ensemble](#modellen)-voorspelling. Dit is de standaard. |
-| **CWF-model** (`-d cwf`) | Zelfstandig model dat de eindinstroom voorspelt uit de huidige aanmeldingen × de verhouding instroom/aanmeldingen van eerdere jaren, met een onzekerheidsmarge en een betrouwbaarheidslabel. Zie [CWF-model](methodologie/cwf.md). |
+| **Individueel spoor** (`-d i`) | Werkt met één regel per aanmelder (Osiris/Usis). Schat per persoon de kans op inschrijving en telt die op. Het enige model dat zonder oktobertelling werkt. |
+| **Beide** (`-d b`) | Draait het cumulatieve en individuele spoor en combineert ze tot één [ensemble](#modellen)-voorspelling. Tot en met v1.8 was dit de standaard. |
 
 ## Data
 

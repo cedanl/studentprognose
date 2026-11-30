@@ -4,6 +4,11 @@ from dataclasses import dataclass, field
 
 from studentprognose.utils.weeks import DataOption, StudentYearPrediction
 
+# Standaardmodel als `-d` ontbreekt. Sinds #332 is dat het CWF-model: één
+# puntprognose met predictie-interval en betrouwbaarheidslabel. De andere
+# sporen (-d c, -d i, -d b) blijven beschikbaar via een expliciete `-d`.
+DEFAULT_DATA_OPTION = DataOption.CWF
+
 
 @dataclass
 class PipelineConfig:
@@ -11,7 +16,7 @@ class PipelineConfig:
     years: list = field(default_factory=list)
     weeks_specified: bool = False
     years_specified: bool = False
-    data_option: DataOption = DataOption.BOTH_DATASETS
+    data_option: DataOption = DEFAULT_DATA_OPTION
     configuration_path: str = "configuration/configuration.json"
     filtering_path: str = "configuration/filtering/base.json"
     student_year_prediction: StudentYearPrediction = StudentYearPrediction.FIRST_YEARS
@@ -104,10 +109,10 @@ def parse_args(argv):
         choices=list(DATASET_MAP.keys()),
         default=None,
         dest="dataset",
-        help="Model/dataset: c|cumulative (SARIMA + XGBoost + ratio), "
-             "i|individual (XGBoost per aanmelder), b|both (ensemble van beide, default) "
-             "of cwf (confidence-weighted forecast, met predictie-interval en "
-             "betrouwbaarheidslabel).",
+        help="Model: cwf (default; confidence-weighted forecast met "
+             "predictie-interval en betrouwbaarheidslabel, vraagt het oktoberbestand). "
+             "Alternatieven: c|cumulative (SARIMA + XGBoost + ratio), "
+             "i|individual (XGBoost per aanmelder) of b|both (ensemble van c en i).",
     )
     parser.add_argument(
         "-c",

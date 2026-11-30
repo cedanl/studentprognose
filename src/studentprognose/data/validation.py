@@ -197,9 +197,58 @@ def validate_raw_data(configuration, yes=False, data_option=None, no_warnings=Fa
         required=needs_individueel,
     )
     _validate_oktober(cwd, paths, validation_cfg, columns_cfg, result)
+    _check_oktober_requirement(cwd, paths, data_option, result)
 
     _handle_result(result, yes, no_warnings=no_warnings)
     print("==== Validatie voltooid ====\n")
+
+
+_NO_OKTOBER_HINT = (
+    "Tip: zonder oktobertelling kan alleen het individuele spoor (`-d i`) een "
+    "prognose maken, als je individuele aanmelddata hebt; dat leert van de "
+    "inschrijfstatus per aanmelder. Het CWF-model en het cumulatieve spoor leren "
+    "van de oktobertelling van eerdere jaren."
+)
+
+
+def _check_oktober_requirement(cwd, paths, data_option, result):
+    """Controleer of de modellen die de oktobertelling nodig hebben die ook krijgen.
+
+    Het CWF-model (de standaard) en het cumulatieve spoor leren van de werkelijke
+    eerstejaarsinstroom van eerdere jaren. Zonder oktoberbestand (en zonder eerder
+    verwerkte studentaantallen in ``data/input/``) kan CWF niets voorspellen: dat is
+    een harde fout, met het alternatief erbij. Het cumulatieve spoor draait wel,
+    maar levert dan geen prognoses; dat meldt een waarschuwing.
+
+    Args:
+        cwd: Projectmap.
+        paths: ``configuration["paths"]``.
+        data_option: Gekozen ``-d``-modus (``DataOption`` of ``None``).
+        result: ``ValidationResult`` waaraan de bevinding wordt toegevoegd.
+    """
+    from studentprognose.utils.weeks import DataOption
+
+    if data_option not in (DataOption.CWF, DataOption.CUMULATIVE, DataOption.BOTH_DATASETS):
+        return
+    oktober_rel = paths.get("path_raw_october", "data/input_raw/oktober_bestand.xlsx")
+    counts_rel = paths.get("path_student_count_first-years", "")
+    for rel in (oktober_rel, counts_rel):
+        if rel and os.path.exists(os.path.join(cwd, rel)):
+            return
+
+    shown = oktober_rel or "(path_raw_october leeg)"
+    if data_option == DataOption.CWF:
+        result.hard_errors.append(
+            f"Oktoberbestand niet gevonden: {shown}. Het CWF-model (-d cwf, de "
+            "standaard) heeft de oktobertelling van eerdere jaren nodig. — "
+            + _NO_OKTOBER_HINT
+        )
+    else:
+        result.warnings.append(
+            f"Oktoberbestand niet gevonden: {shown}. Zonder oktobertelling levert het "
+            "cumulatieve spoor geen prognoses op (er is geen historische instroom om "
+            "van te leren)."
+        )
 
 
 def _required_files_for(data_option):
@@ -240,11 +289,16 @@ def _check_file_presence(cwd, paths, telbestand_patterns=None):
 
     oktober_rel = paths.get("path_raw_october", "data/input_raw/oktober_bestand.xlsx")
     oktober_ok = os.path.exists(os.path.join(cwd, oktober_rel)) if oktober_rel else False
+    # Eerder verwerkte studentaantallen (of zelf aangeleverd in data/input/) tellen
+    # ook: dezelfde regel als _check_oktober_requirement.
+    counts_rel = paths.get("path_student_count_first-years", "")
+    if counts_rel and os.path.exists(os.path.join(cwd, counts_rel)):
+        oktober_ok = True
 
     return [
-        (telbestanden_rel, telbestanden_ok, "-d cumulative, -d both, -d cwf"),
+        (telbestanden_rel, telbestanden_ok, "-d cwf (standaard), -d cumulative, -d both"),
         (individueel_rel, individueel_ok, "-d individual, -d both"),
-        (oktober_rel, oktober_ok, "studentaantallen (verplicht voor -d cwf, anders optioneel)"),
+        (oktober_rel, oktober_ok, "-d cwf (standaard), -d cumulative, -d both"),
     ]
 
 
@@ -270,11 +324,18 @@ def _print_file_overview(cwd, paths, telbestand_patterns=None):
     telbestanden_ok = files[0][1]
     individueel_ok = files[1][1]
 
+    oktober_ok = files[2][1]
+
+    def _missing(*idx):
+        return [files[i][0] for i in idx if not files[i][1]]
+
+    # Het oktoberbestand is de leerdoelvariabele van CWF en het cumulatieve spoor:
+    # zonder kunnen die modellen draaien, maar niets voorspellen.
     modes = [
-        ("-d cumulative", telbestanden_ok, [files[0][0]]),
-        ("-d individual", individueel_ok, [files[1][0]]),
-        ("-d both", telbestanden_ok and individueel_ok, [f[0] for f in files[:2] if not f[1]]),
-        ("-d cwf", telbestanden_ok and files[2][1], [f[0] for f in (files[0], files[2]) if not f[1]]),
+        ("-d cwf (standaard)", telbestanden_ok and oktober_ok, _missing(0, 2)),
+        ("-d cumulative", telbestanden_ok and oktober_ok, _missing(0, 2)),
+        ("-d individual", individueel_ok, _missing(1)),
+        ("-d both", telbestanden_ok and individueel_ok and oktober_ok, _missing(0, 1, 2)),
     ]
 
     any_unavailable = any(not available for _, available, _ in modes)
@@ -283,11 +344,11 @@ def _print_file_overview(cwd, paths, telbestand_patterns=None):
         print(f"\n  {_bold('Beschikbare modi:')}")
         for mode, available, missing in modes:
             if available:
-                print(f"    {mode:<18} {_green('✓')}")
+                print(f"    {mode:<20} {_green('✓')}")
             else:
                 verb = "ontbreken" if len(missing) > 1 else "ontbreekt"
                 missing_str = ", ".join(missing) + f" {verb}"
-                print(f"    {mode:<18} {_red('✗')}  {missing_str}")
+                print(f"    {mode:<20} {_red('✗')}  {missing_str}")
     else:
         print(f"\n  {_green('Alle bestanden aanwezig')} — alle modi beschikbaar.")
 

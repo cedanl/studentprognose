@@ -96,6 +96,8 @@ def _check_trend_realism(
     group_cols = ["Herkomst", "Croho groepeernaam", "Examentype"]
     if any(c not in predictions.columns for c in group_cols):
         return
+    # Noem het model dat écht draaide: bij -d cwf (de standaard) is er geen ensemble.
+    model = "CWF-prognose" if prediction_col == CWF_PREDICTION_COL else "ensemble"
 
     # Year-over-year: compare against same week last year from cumulative data
     last_year_data = None
@@ -145,7 +147,7 @@ def _check_trend_realism(
                 label = f"{row['Herkomst']} | {row['Croho groepeernaam']} | {row['Examentype']}"
                 warnings.warn(
                     f"Trend-realisme jaar {predict_year} week {predict_week}: "
-                    f"ensemble wijkt sterk af van vorig jaar voor {label}. "
+                    f"{model} wijkt sterk af van vorig jaar voor {label}. "
                     f"Voorspelling: {pred:.0f}, vorig jaar: {act_ly:.0f} "
                     f"({rel_diff:.0%} afwijking).",
                     UserWarning,
@@ -171,7 +173,7 @@ def _check_trend_realism(
                 label = f"{row['Herkomst']} | {row['Croho groepeernaam']} | {row['Examentype']}"
                 warnings.warn(
                     f"Trend-realisme jaar {predict_year} week {predict_week}: "
-                    f"ensemble wijkt sterk af van vorige week voor {label}. "
+                    f"{model} wijkt sterk af van vorige week voor {label}. "
                     f"Voorspelling: {pred:.0f}, vorige week: {act_lw:.0f} "
                     f"({rel_diff:.0%} week-op-week afwijking).",
                     UserWarning,

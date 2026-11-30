@@ -15,18 +15,33 @@ Bij het starten van de validatie toont de pipeline een overzichtstabel met de st
 
   Bestand                                     Status    Nodig voor
   ──────────────────────────────────────────────────────────────────
-  data/input_raw/telbestanden                 ✓         -d cumulative, -d both, -d cwf
+  data/input_raw/telbestanden                 ✓         -d cwf (standaard), -d cumulative, -d both
   data/input_raw/individuele_aanmelddata.csv  ✗         -d individual, -d both
-  data/input_raw/oktober_bestand.xlsx         ✓         studentaantallen (verplicht voor -d cwf, anders optioneel)
+  data/input_raw/oktober_bestand.xlsx         ✓         -d cwf (standaard), -d cumulative, -d both
 
   Beschikbare modi:
-    -d cumulative      ✓
-    -d individual      ✗  individuele_aanmelddata.csv ontbreekt
-    -d both            ✗  individuele_aanmelddata.csv ontbreekt
-    -d cwf             ✓
+    -d cwf (standaard)   ✓
+    -d cumulative        ✓
+    -d individual        ✗  data/input_raw/individuele_aanmelddata.csv ontbreekt
+    -d both              ✗  data/input_raw/individuele_aanmelddata.csv ontbreekt
 ```
 
 De ✓ en ✗ symbolen worden in kleur weergegeven (groen/rood) als de terminal dat ondersteunt. Als alle bestanden aanwezig zijn, wordt de modi-sectie vervangen door een compacte bevestiging.
+
+Het CWF-model (de standaard) staat bovenaan. Het oktoberbestand telt als aanwezig als `oktober_bestand.xlsx` bestaat óf als er al verwerkte studentaantallen in `data/input/student_count_first-years.xlsx` staan.
+
+!!! warning "Geen oktobertelling: CWF en het cumulatieve spoor vallen weg"
+    De oktobertelling is de werkelijke instroom van eerdere jaren: daar leren zowel het CWF-model als het cumulatieve spoor van. Ontbreekt het bestand, dan ziet het overzicht er zo uit:
+
+    ```
+      Beschikbare modi:
+        -d cwf (standaard)   ✗  data/input_raw/oktober_bestand.xlsx ontbreekt
+        -d cumulative        ✗  data/input_raw/oktober_bestand.xlsx ontbreekt
+        -d individual        ✓
+        -d both              ✗  data/input_raw/oktober_bestand.xlsx ontbreekt
+    ```
+
+    Een standaardrun stopt dan met een harde fout en de hint om `-d i` te gebruiken als je individuele aanmelddata hebt. Kies je zelf `-d c` of `-d b`, dan loopt de run door met een waarschuwing: het cumulatieve spoor levert dan geen prognoses.
 
 ## Drie typen bevindingen
 
@@ -95,11 +110,13 @@ De data wordt automatisch gecorrigeerd. Overweeg de brondata te corrigeren om di
 
 ### Telbestand studenten (`data/input_raw/oktober_bestand.xlsx`)
 
-Telbestand met studentaantallen, door de instelling zelf aangeleverd — zie [Je data klaarzetten](je-data-voorbereiden.md#telbestand-studenten). De bestandsnaam heet historisch `oktober_bestand.xlsx`. Voor `-d cwf` is dit bestand verplicht: het CWF-model rekent met de gerealiseerde instroom van eerdere jaren. Ontbreekt het, dan stopt de run met exitcode 1.
+Telbestand met studentaantallen, door de instelling zelf aangeleverd — zie [Je data klaarzetten](je-data-voorbereiden.md#oktobertelling-telbestand-studenten). De bestandsnaam heet historisch `oktober_bestand.xlsx`. Voor het CWF-model (de standaard) is dit bestand verplicht: het rekent met de gerealiseerde instroom van eerdere jaren.
 
 | Controle | Type | Wat wordt gecheckt |
 |----------|------|-------------------|
 | Bestand bestaat | — | Wordt getoond in het bestandsoverzicht bij opstart |
+| Aanwezig bij `-d cwf` (standaard) | Hard error | Oktoberbestand of eerder verwerkte studentaantallen. De melding wijst naar `-d i` als alternatief zonder oktobertelling |
+| Aanwezig bij `-d c` / `-d b` | Waarschuwing | Zonder oktobertelling levert het cumulatieve spoor geen prognoses |
 | Verplichte kolommen | Hard error | `Collegejaar`, `Isatcode`, `Aantal eerstejaars croho`, `EER-NL-nietEER`, `Examentype code`, `Aantal Hoofdinschrijvingen` (`Isatcode` is de joinsleutel met de vooraanmeldingen; `Groepeernaam Croho` is niet langer verplicht) |
 | Collegejaar bereik | Soft error | Zelfde bereikcontrole als telbestanden |
 | Ontbrekende waarden | Waarschuwing / Soft error | Per verplichte kolom |
@@ -201,17 +218,19 @@ Of je een code als getal (`56604`) of als tekst (`"56604"`) opgeeft, maakt niet 
 
 ## Post-prediction checks
 
-Nadat het ensemble (of bij `-d cwf` het CWF-model) zijn voorspellingen heeft opgeleverd, krijg je nog een paar informatieve checks. Ze stoppen de pipeline **nooit** — je ziet alleen een waarschuwing in de console als de uitkomst opvalt.
+Nadat het CWF-model (of bij `-d b` het ensemble) zijn voorspellingen heeft opgeleverd, krijg je nog een paar informatieve checks. Ze stoppen de pipeline **nooit** — je ziet alleen een waarschuwing in de console als de uitkomst opvalt.
 
 | Check | Wat wordt gecheckt |
 |-------|-------------------|
-| Trend-realisme YoY | `Ensemble_prediction` wijkt > 50% én > 20 absoluut af van `Gewogen vooraanmelders` dezelfde week vorig jaar |
-| Trend-realisme WoW | `Ensemble_prediction` wijkt > 30% én > 15 absoluut af van de voorspelling van de vorige week |
-| NF-cap overschrijding | Gesommeerde `Ensemble_prediction` per numerus-fixus-opleiding overschrijdt het geconfigureerde plafond |
+| Trend-realisme YoY | De prognose (`Prognose_cwf` of `Ensemble_prediction`) wijkt > 50% én > 20 absoluut af van `Gewogen vooraanmelders` dezelfde week vorig jaar |
+| Trend-realisme WoW | De prognose wijkt > 30% én > 15 absoluut af van de voorspelling van de vorige week |
+| NF-cap overschrijding | De gesommeerde prognose per numerus-fixus-opleiding overschrijdt het geconfigureerde plafond |
+
+De melding noemt het model dat voorspelde, bijvoorbeeld *"CWF-prognose wijkt sterk af van vorig jaar voor NL | 56604 | Bachelor"* (of *"ensemble wijkt sterk af …"* bij `-d b`). De YoY-check vergelijkt een eindprognose met de aanmeldingen van vorig jaar op dezelfde week. Dat is geen appels-met-appels, maar extreme afwijkingen zijn een goed signaal om een opleiding na te lopen; vroeg in de cyclus en op de synthetische demodata komt de melding vaak voor.
 
 Pre-master-rijen worden uitgesloten van de NF-cap-check: ze tellen niet mee als nieuwe eerstejaars.
 
-Bij `-d cwf` draaien dezelfde checks op `Prognose_cwf`, aangevuld met:
+Bij het CWF-model komen daar drie checks bij:
 
 | Check | Wat wordt gecheckt |
 |-------|-------------------|
@@ -225,8 +244,8 @@ Zonder eigen historie of zonder enige gerealiseerde instroom (ook niet bij verge
 
 De week-op-week-check slaat de eerste week van elke run over (geen vorige week beschikbaar) en week 39 (eerste week van het nieuwe aanmeldseizoen — de vorige week, 38, is het einde van het vorige seizoen en geen zinvolle referentie).
 
-!!! note "Alleen beschikbaar in combinatiemodus en bij `-d cwf`"
-    De post-prediction checks zijn actief bij `-d both` (op `Ensemble_prediction`) en bij `-d cwf` (op `Prognose_cwf`). In cumulatief-enkel (`-d c`) of individueel-enkel (`-d i`) modus bestaat geen van beide kolommen en worden de checks stilzwijgend overgeslagen.
+!!! note "Alleen beschikbaar bij `-d cwf` en in combinatiemodus"
+    De post-prediction checks zijn actief bij `-d cwf` (op `Prognose_cwf`, de standaard) en bij `-d both` (op `Ensemble_prediction`). In cumulatief-enkel (`-d c`) of individueel-enkel (`-d i`) modus bestaat geen van beide kolommen en worden de checks stilzwijgend overgeslagen.
 
 ## Drempels aanpassen
 

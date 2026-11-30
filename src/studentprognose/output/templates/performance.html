@@ -1059,7 +1059,12 @@ code.plain { background: none; padding: 0; }
       `<dt>${badge("laag")}</dt><dd>WAPE boven ${pct0.format(T.medium)}. Gebruik de prognose alleen met een ruime marge of eigen kennis van de opleiding.</dd>` +
       `<dt>${badge("onbekend")}</dt><dd>Nog geen jaar met realisatie om de voorspelling tegen af te zetten.</dd>` +
       `<dt>${badge("nf")}</dt><dd>Numerus-fixusopleiding: de capaciteit bepaalt de instroom, dus de modelfout zegt hier weinig.</dd>` +
-      `<dt>Marge</dt><dd>± prognose × WAPE: de gemiddelde afwijking die het model voor deze opleiding had. Geen statistisch interval.</dd>`;
+      `<dt>Marge</dt><dd>± prognose × WAPE: de gemiddelde afwijking die het model voor deze opleiding had. Geen statistisch interval.</dd>` +
+      // Bij een CWF-run: wijs naar het échte interval en het label (#332). Die
+      // gelden per opleiding × herkomst en zijn niet op te tellen per opleiding.
+      (IS_FINAL && DATA.performance.models.some(m => m.key === "Prognose_cwf")
+        ? `<dt>CWF-interval en -label</dt><dd>Het 95%-predictie-interval en het label Groen/Oranje/Rood van het CWF-model staan per opleiding × herkomst op de pagina <a href="../cwf/dashboard.html">CWF</a>. Intervallen per herkomst zijn niet op te tellen tot een interval per opleiding; daarom gebruikt dit overzicht de betrouwbaarheid en marge hierboven.</dd>`
+        : "");
     document.getElementById("programme-title").textContent = (IS_FINAL ? "Prognose per opleiding" : "Prestatie per opleiding") +
       (isOrigin() ? ` · herkomst ${state.origin}` : "");
     document.getElementById("programme-lede").textContent = (IS_FINAL

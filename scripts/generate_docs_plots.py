@@ -1126,6 +1126,138 @@ def plot_whatif_timeline(curves: dict, student_counts: dict) -> go.Figure:
     return fig
 
 
+# Illustratieve CWF-invoer voor het what-if-voorbeeld (-w 16, B Psychologie · NL).
+# Pijplijn en vulgraad volgen uit dezelfde realistische curve als de andere
+# what-if-plots; ratiofactor, prior en interval zijn gekozen in de orde van wat het
+# CWF-model op de demodata in deze fase van de cyclus geeft.
+WHATIF_CWF_RATIO = 2.30     # instroom / pijplijn in wk 16 van eerdere jaren
+WHATIF_CWF_PRIOR = 390      # instroom vorig jaar
+WHATIF_CWF_INTERVAL = (0.86, 1.15)  # relatieve onder-/bovengrens van het 95%-interval
+WHATIF_CWF_LABEL_COLOUR = "#f0ad4e"  # Oranje
+
+
+def whatif_cwf_values() -> dict:
+    """Rekenvoorbeeld van het CWF-model op peilweek 16 (zie docs/aan-de-slag.md).
+
+    Returns:
+        Dict met pijplijn, vulgraad, ratiosignaal, prior, prognose en interval.
+    """
+    curve = _whatif_realistic_curve()
+    pw_idx = WEEKS_ORDERED.index(16)
+    pipeline = int(round(curve[pw_idx]))
+    fill = float(curve[pw_idx] / curve.max())
+    ratio_signal = pipeline * WHATIF_CWF_RATIO
+    forecast = fill * ratio_signal + (1 - fill) * WHATIF_CWF_PRIOR
+    lower, upper = (forecast * f for f in WHATIF_CWF_INTERVAL)
+    return {
+        "pipeline": pipeline,
+        "fill": fill,
+        "ratio": WHATIF_CWF_RATIO,
+        "ratio_signal": int(round(ratio_signal)),
+        "prior": WHATIF_CWF_PRIOR,
+        "forecast": int(round(forecast)),
+        "lower": int(round(lower)),
+        "upper": int(round(upper)),
+    }
+
+
+def plot_whatif_cwf() -> go.Figure:
+    """Wat doet het CWF-model met -w 16? Pijplijn → ratiosignaal + prior → prognose ± interval."""
+    curve = _whatif_realistic_curve().astype(float)
+    pw_idx = WEEKS_ORDERED.index(16)
+    v = whatif_cwf_values()
+
+    fig = go.Figure()
+
+    # Eerdere jaren: de vorm van de cyclus bepaalt de vulgraad.
+    year_rng = np.random.default_rng(7)
+    for i, (year, factor) in enumerate([(2022, 0.92), (2023, 1.04), (2024, 0.97)]):
+        noise = 1 + year_rng.normal(0, 0.015, len(curve)).cumsum() / len(curve)
+        fig.add_trace(go.Scatter(
+            x=ACADEMIC_WEEKS, y=(curve * factor * noise).tolist(),
+            mode="lines", line=dict(color="#c7c7c7", width=1.5),
+            name="Pijplijn eerdere jaren", legendgroup="hist", showlegend=i == 0,
+            hovertemplate=f"<b>{year} · week %{{x}}</b><br>%{{y:.0f}} in de pijplijn<extra></extra>",
+        ))
+
+    fig.add_trace(go.Scatter(
+        x=ACADEMIC_WEEKS[: pw_idx + 1], y=curve[: pw_idx + 1].tolist(),
+        mode="lines", line=dict(color=WHATIF_OBSERVED, width=3),
+        name="Pijplijn 2025 (geobserveerd)",
+        hovertemplate="<b>Week %{x}</b><br>%{y:.0f} in de pijplijn<extra></extra>",
+    ))
+    fig.add_trace(go.Scatter(
+        x=[ACADEMIC_WEEKS[pw_idx]], y=[v["pipeline"]],
+        mode="markers", marker=dict(size=14, color=WHATIF_PEIL, symbol="diamond",
+                                    line=dict(width=2, color="white")),
+        name="Peilmoment (wk 16)",
+        hovertemplate="<b>Peilmoment</b><br>pijplijn %{y:.0f}<extra></extra>",
+    ))
+
+    # Prognose met 95%-predictie-interval aan het eind van de cyclus.
+    fig.add_trace(go.Scatter(
+        x=[ACADEMIC_WEEKS[-1]], y=[v["forecast"]],
+        mode="markers",
+        marker=dict(size=15, color=WHATIF_TARGET, symbol="star", line=dict(width=2, color="white")),
+        error_y=dict(type="data", symmetric=False,
+                     array=[v["upper"] - v["forecast"]],
+                     arrayminus=[v["forecast"] - v["lower"]],
+                     color=WHATIF_TARGET, thickness=2.5, width=10),
+        name="CWF-prognose ± 95%-interval",
+        hovertemplate=(f"<b>Prognose eindinstroom</b><br>{v['forecast']} studenten"
+                       f"<br>interval {v['lower']}–{v['upper']}<extra></extra>"),
+    ))
+
+    fill_nl = f"{v['fill']:.2f}".replace(".", ",")
+    # Let op: op een categorische as leest Plotly een numerieke string ("16") in een
+    # annotatie als positie-index; geef daarom expliciet de index mee.
+    fig.add_annotation(
+        x=pw_idx, y=v["pipeline"],
+        ax=150, ay=70, showarrow=True, arrowcolor=WHATIF_PEIL, arrowwidth=1.2,
+        text=(f"<b>Pijplijn wk 16: {v['pipeline']}</b><br>"
+              f"<span style='font-size:11px'>vulgraad {fill_nl}: eerdere jaren stonden<br>"
+              f"nu op ~{v['fill'] * 100:.0f}% van hun piek</span>"),
+        bgcolor="white", bordercolor=WHATIF_PEIL, borderwidth=1.2, borderpad=4,
+        font=dict(color="#333", size=12), align="left",
+    )
+    rest_nl = f"{1 - v['fill']:.2f}".replace(".", ",")
+    ratio_nl = f"{v['ratio']:.2f}".replace(".", ",")
+    fig.add_annotation(
+        xref="paper", yref="paper", x=0.01, y=0.98, xanchor="left", yanchor="top",
+        text=(
+            f"<b>Prognose {v['forecast']}</b> · interval {v['lower']}–{v['upper']} · "
+            f"<span style='color:{WHATIF_CWF_LABEL_COLOUR}'><b>● Oranje</b></span><br>"
+            f"<span style='font-size:11px'>ratiosignaal {v['pipeline']} × {ratio_nl} = {v['ratio_signal']}"
+            f" · prior (instroom vorig jaar) {v['prior']}<br>"
+            f"{fill_nl} × {v['ratio_signal']} + {rest_nl} × {v['prior']} ≈ {v['forecast']}</span>"
+        ),
+        showarrow=False, align="left",
+        bgcolor="white", bordercolor=WHATIF_TARGET, borderwidth=1.5, borderpad=6,
+        font=dict(color="#333", size=12),
+    )
+
+    tickvals = [str(w) for w in [39, 45, 51, 5, 11, 17, 23, 29, 35]]
+    fig.update_xaxes(
+        categoryorder="array", categoryarray=ACADEMIC_WEEKS,
+        tickvals=tickvals, title_text="Week in collegejaar (wk 39 = start)",
+    )
+    fig.update_yaxes(title_text="Pijplijn (vooraanmelders + inschrijvingen) · instroom",
+                     rangemode="tozero")
+    fig.update_layout(
+        title=dict(
+            text="<b>Wat voorspelt het CWF-model met -w 16 -y 2025?</b><br>"
+                 "<span style='font-size:13px;color:#666'>"
+                 "Rekenvoorbeeld · B Psychologie · NL · synthetische data"
+                 "</span>",
+            x=0.5, xanchor="center", font=dict(size=17),
+        ),
+        height=500,
+        legend=dict(orientation="h", yanchor="bottom", y=-0.30, xanchor="center", x=0.5),
+        margin=dict(t=90, b=110, l=70, r=30),
+    )
+    return fig
+
+
 def plot_whatif_funnel(curves: dict, student_counts: dict) -> go.Figure:
     """Plot B — cohort funnel: aanmelders @ wk 16 → wk 38 → eindcohort."""
     aanmelders_w16, aanmelders_w38, eindcohort = _whatif_funnel_values()
@@ -1628,7 +1760,12 @@ def main() -> None:
         output_dir,
     )
 
-    # ── "Wat voorspelt -w 16 -y 2025?" plots (aan-de-slag.md) ───────
+    # ── "Wat voorspelt -w 16 -y 2025?" — CWF (index.md, aan-de-slag.md) ──
+    _wrap_html(plot_whatif_cwf(), "whatif_cwf.html", output_dir)
+
+    # ── "Wat voorspelt -w 16 -y 2025?" — cumulatief spoor ──────────
+    # whatif_timeline/whatif_funnel tonen het cumulatieve spoor (SARIMA → XGBoost);
+    # ze staan in de cumulatieve secties van aan-de-slag.md en index.md.
     _wrap_html(plot_whatif_timeline(curves, student_counts),
                "whatif_timeline.html", output_dir)
     _wrap_html(plot_whatif_funnel(curves, student_counts),
@@ -1644,7 +1781,7 @@ def main() -> None:
     _wrap_html(plot_whatif_schema(),
                "whatif_schema.html", output_dir)
 
-    print(f"\nGenerated 14 plots in {output_dir}")
+    print(f"\nGenerated 15 plots in {output_dir}")
 
 
 if __name__ == "__main__":

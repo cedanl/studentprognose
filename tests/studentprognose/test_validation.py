@@ -16,6 +16,7 @@ from studentprognose.data.validation import (
     _handle_result,
     _normalize_series,
     _print_file_overview,
+    _check_oktober_requirement,
     _required_files_for,
     _resolve_column,
     _validate_telbestanden,
@@ -604,6 +605,74 @@ class TestRequiredFilesFor:
         assert _required_files_for(DataOption.CWF) == (True, False)
 
 
+class TestCheckOktoberRequirement:
+    """CWF is de standaard (#332): zonder oktobertelling meteen een harde fout met hint."""
+
+    def _paths(self, tmp_path, raw=False, counts=False):
+        oktober = tmp_path / "oktober_bestand.xlsx"
+        student_counts = tmp_path / "student_count_first-years.xlsx"
+        if raw:
+            oktober.write_text("dummy")
+        if counts:
+            student_counts.write_text("dummy")
+        return {
+            "path_raw_october": str(oktober),
+            "path_student_count_first-years": str(student_counts),
+        }
+
+    def test_missing_oktober_with_cwf_is_hard_error_with_hint(self, tmp_path):
+        result = ValidationResult()
+        _check_oktober_requirement(str(tmp_path), self._paths(tmp_path), DataOption.CWF, result)
+        assert len(result.hard_errors) == 1
+        msg = result.hard_errors[0]
+        assert "Oktoberbestand niet gevonden" in msg
+        # Zonder oktobertelling werkt alleen het individuele spoor: daar wijst de hint naar.
+        assert "`-d i`" in msg
+        assert "`-d c`" not in msg
+        assert result.soft_errors == [] and result.warnings == []
+
+    @pytest.mark.parametrize("raw, counts", [(True, False), (False, True)])
+    def test_raw_or_processed_counts_satisfy_cwf(self, tmp_path, raw, counts):
+        # Zelf aangeleverde/eerder verwerkte studentaantallen in data/input/ volstaan ook.
+        result = ValidationResult()
+        _check_oktober_requirement(
+            str(tmp_path), self._paths(tmp_path, raw=raw, counts=counts), DataOption.CWF, result
+        )
+        assert result.hard_errors == [] and result.warnings == []
+
+    @pytest.mark.parametrize("option", [DataOption.CUMULATIVE, DataOption.BOTH_DATASETS])
+    def test_missing_oktober_warns_for_cumulative_tracks(self, tmp_path, option):
+        # Het cumulatieve spoor draait zonder oktobertelling, maar voorspelt dan niets.
+        result = ValidationResult()
+        _check_oktober_requirement(str(tmp_path), self._paths(tmp_path), option, result)
+        assert result.hard_errors == []
+        assert len(result.warnings) == 1
+        assert "geen prognoses" in result.warnings[0]
+
+    @pytest.mark.parametrize("option", [DataOption.INDIVIDUAL, None])
+    def test_missing_oktober_is_fine_for_individual(self, tmp_path, option):
+        result = ValidationResult()
+        _check_oktober_requirement(str(tmp_path), self._paths(tmp_path), option, result)
+        assert result.hard_errors == [] and result.warnings == []
+
+    def test_validate_raw_data_exits_1_without_oktober_for_cwf(self, tmp_path, monkeypatch, capsys):
+        monkeypatch.chdir(tmp_path)
+        tel_dir = tmp_path / "data" / "input_raw" / "telbestanden"
+        tel_dir.mkdir(parents=True)
+        cfg = {
+            "paths": {
+                "path_raw_telbestanden": "data/input_raw/telbestanden",
+                "path_raw_individueel": "data/input_raw/individuele_aanmelddata.csv",
+                "path_raw_october": "data/input_raw/oktober_bestand.xlsx",
+                "path_student_count_first-years": "data/input/student_count_first-years.xlsx",
+            }
+        }
+        with pytest.raises(SystemExit) as exc:
+            validate_raw_data(cfg, yes=True, data_option=DataOption.CWF)
+        assert exc.value.code == 1
+        assert "Oktoberbestand niet gevonden" in capsys.readouterr().out
+
+
 # ---------------------------------------------------------------------------
 # Unit tests for new helpers
 # ---------------------------------------------------------------------------
@@ -780,6 +849,33 @@ class TestPrintFileOverview:
         assert "-d individual" in out
         assert "-d both" in out
         assert "ontbreekt" in out
+        # CWF staat als standaard bovenaan de modi.
+        assert "-d cwf (standaard)" in out
+        assert out.index("-d cwf (standaard)") < out.index("-d cumulative ")
+
+    def test_missing_oktober_marks_cwf_and_cumulative_unavailable(self, tmp_path, capsys):
+        # Zonder oktobertelling hebben CWF en het cumulatieve spoor niets om van te
+        # leren; alleen -d individual blijft beschikbaar (#332).
+        tel_dir = tmp_path / "telbestanden"
+        tel_dir.mkdir()
+        (tel_dir / "telbestandY2024W01.csv").write_text("dummy")
+        (tmp_path / "individuele_aanmelddata.csv").write_text("dummy")
+
+        paths = {
+            "path_raw_telbestanden": str(tel_dir),
+            "path_raw_individueel": str(tmp_path / "individuele_aanmelddata.csv"),
+            "path_raw_october": str(tmp_path / "oktober_bestand.xlsx"),
+        }
+        _print_file_overview(str(tmp_path), paths)
+        lines = {
+            line.strip().split("  ")[0]: line
+            for line in re.sub(r"\x1b\[[0-9;]*m", "", capsys.readouterr().out).splitlines()
+            if line.strip().startswith("-d ")
+        }
+        assert "✗" in lines["-d cwf (standaard)"]
+        assert "✗" in lines["-d cumulative"]
+        assert "✗" in lines["-d both"]
+        assert "✓" in lines["-d individual"]
 
     def test_missing_telbestanden_marks_cumulative_unavailable(self, tmp_path, capsys):
         (tmp_path / "individuele_aanmelddata.csv").write_text("dummy")

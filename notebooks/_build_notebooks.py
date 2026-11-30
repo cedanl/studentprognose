@@ -174,8 +174,8 @@ een **peilweek**.
 
 | Model | CLI-vlag | Databron | Levert |
 |-------|----------|----------|--------|
-| **CWF-model (aanbevolen)** | `-d cwf` | Studielink-telbestanden + oktobertelling | Prognose, 95%-interval en betrouwbaarheidslabel |
-| Cumulatief spoor | `-d c` | Studielink-telbestanden | SARIMA + XGBoost + ratio |
+| **CWF-model (standaard)** | `-d cwf` | Studielink-telbestanden + oktobertelling | Prognose, 95%-interval en betrouwbaarheidslabel |
+| Cumulatief spoor | `-d c` | Studielink-telbestanden + oktobertelling | SARIMA + XGBoost + ratio |
 | Individueel spoor | `-d i` | Aanmelddata per student | XGBoost-classifier + SARIMA |
 | Beide sporen | `-d b` | Beide bronnen | Ensemble van de twee sporen |
 
