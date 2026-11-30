@@ -4,7 +4,7 @@
     - **Wat het doet:** voorspelt de eindinstroom per opleiding × herkomst × examentype rechtstreeks uit de cumulatieve vooraanmeldingen, met een **predictie-interval** en een **betrouwbaarheidslabel** (Groen/Oranje/Rood).
     - **Vertrouw het als:** de opleiding een paar jaar historie heeft, de aanmeldcyclus ver gevorderd is en het label Groen of Oranje is.
     - **Wees voorzichtig als:** het label Rood is, het nog vroeg in de cyclus is, de opleiding nieuw is of numerus fixus heeft.
-    - **Ten opzichte van de andere sporen:** een zelfstandig derde model (`-d cwf`), niet onderdeel van het ensemble. Het heeft alleen telbestanden en studentaantallen nodig.
+    - **Plaats in de tool:** het standaardmodel (`studentprognose` zonder `-d`, of `-d cwf`). Het staat los van het ensemble en heeft alleen telbestanden en de oktobertelling nodig.
 
 !!! tip "Uitgebreide versie — Jupyter notebook"
     Een uitvoerbare versie die het model stap voor stap narekent (pijplijn, vulgraad, ratiofactor, prior, interval, label en een backtest over meerdere jaren) staat in [`notebooks/02_cwf_model.ipynb`](https://github.com/cedanl/studentprognose/blob/main/notebooks/02_cwf_model.ipynb).
@@ -73,6 +73,21 @@ Een label houdt zich iets langer vast als het vorige week ook al zo was (hystere
 
 Alternatieven die zijn overwogen staan in de andere sporen: een tijdreeks + regressie (cumulatief spoor) leert complexere patronen maar heeft meer historie nodig en levert geen interval op. Het eenvoudige [ratio-model](ratio-model.md) is transparant maar weegt jaren gelijk, kent geen prior en geen onzekerheid.
 
+### Vergelijking met het cumulatieve spoor
+
+Het CWF-model en het [cumulatieve spoor](sarima.md) gebruiken dezelfde invoer (telbestanden, met de oktobertelling als leerdoel), maar kiezen een andere route:
+
+| | CWF-model (standaard) | Cumulatief spoor (`-d c`) |
+|---|---|---|
+| **Route** | Eén stap: pijplijn nu × verhouding instroom/pijplijn in eerdere jaren, gemengd met een prior | Twee stappen: SARIMA trekt de aanmeldcurve door naar week 38, XGBoost vertaalt die naar inschrijvingen |
+| **Onzekerheid** | 95%-predictie-interval en label per prognose | Puntprognose; onzekerheid alleen achteraf via MAE/MAPE |
+| **Vroeg in de cyclus** | Leunt bewust op de prior (meestal de instroom van vorig jaar) en zegt dat met een Rood label | Extrapoleert een korte curve over veel weken; de fout groeit met de horizon zonder dat de output dat laat zien |
+| **Weinig historie** | Leent van vergelijkbare opleidingen (de pool) | Leert per opleiding; weinig jaren geeft een zwakke fit |
+| **Uitlegbaarheid** | Elke prognose is terug te rekenen naar vier getallen | Model-interne patronen (SARIMA-parameters, XGBoost-features) |
+| **Backtest** | `studentprognose benchmark -d cwf` (zonder look-ahead) | `-sk` en `benchmark -d c` |
+
+Welk model op jouw data het kleinst fout heeft, is vooraf niet te zeggen: het cumulatieve spoor heeft meer vrijheid om patronen per opleiding te leren, maar heeft daar ook meer historie voor nodig. Vergelijk beide daarom op je eigen afgeronde jaren met `benchmark` en het dashboard. Let er daarbij op dat beide routes aannemen dat het aanmeldverloop lijkt op dat van eerdere jaren; een verschoven deadline treft ze allebei.
+
 ## Aannames
 
 - **De conversie van pijplijn naar instroom is per opleiding redelijk stabiel** in dezelfde week van verschillende jaren.
@@ -83,6 +98,7 @@ Alternatieven die zijn overwogen staan in de andere sporen: een tijdreeks + regr
 ## Wanneer vertrouw je het niet?
 
 - **Vroeg in de cyclus** (lage vulgraad): de prognose is dan vooral de instroom van vorig jaar. Het label is dan Rood.
+- **Korte historie in je data:** het eerste jaar krijgt geen prognose, en zolang een opleiding minder dan drie eigen backtestjaren heeft, is het label Rood. Lever daarom zo veel mogelijk jaren telbestanden én oktobertelling aan.
 - **Nieuwe opleidingen zonder historie:** het model leunt volledig op vergelijkbare opleidingen. Stel indien mogelijk een verwachte instroom in via `cwf_params.predefined_priors`; dan zoekt het model opleidingen die op die verwachting lijken.
 - **Numerus fixus:** de instroom wordt door de capaciteit bepaald. Het model kapt de som van de prognoses en bovengrenzen af op het plafond, maar weet niets van loting of selectie.
 - **Systematische verschuivingen in de aanmelddata,** zoals een jaarlijkse opschoning van onafgeronde aanmeldingen of een ander moment waarop inschrijvingen worden geboekt. Het model vergelijkt dezelfde kalenderweek tussen jaren. Valt zo'n verschuiving niet elk jaar in dezelfde week, dan vergelijkt het appels met peren. Wees daarom extra kritisch in de weken waarin dat bij je instelling speelt.
@@ -93,7 +109,15 @@ Alternatieven die zijn overwogen staan in de andere sporen: een tijdreeks + regr
 
 ## Relatie tot andere modellen
 
-Het CWF-model is een **zelfstandig derde spoor**, naast het [cumulatieve](sarima.md) en het [individuele](individueel.md) spoor. Het draait met `-d cwf` en maakt geen deel uit van het [ensemble](ensemble.md) (`-d b` blijft ongewijzigd). Vergelijk de sporen op je eigen data met `studentprognose benchmark -d cwf` (zie [Benchmarks](benchmarks.md)) en het dashboard. Het CWF-model is vooral sterk als je naast een prognose ook wilt weten hoe zeker die is.
+Het CWF-model is het **standaardmodel** van de tool. Het oorspronkelijke model, met het [cumulatieve](sarima.md) en het [individuele](individueel.md) spoor en het [ensemble](ensemble.md) dat ze combineert, blijft beschikbaar via `-d c`, `-d i` en `-d b`. CWF maakt geen deel uit van het ensemble: het is een alternatief, geen extra ingrediënt.
+
+Wanneer kies je toch een ander model?
+
+- **Geen oktobertelling:** het CWF-model kan dan niets voorspellen (de run stopt met een melding). Het [individuele spoor](individueel.md) (`-d i`) leert van de inschrijfstatus per aanmelder en werkt dan wel.
+- **Vergelijkbaarheid met eerdere rapportages** die op het ensemble zijn gebaseerd.
+- **Een backtest laat zien dat een ander model het op jouw opleidingen duidelijk beter doet**: zie de vergelijking hierboven.
+
+Vergelijk de modellen op je eigen data met `studentprognose benchmark -d cwf` (zie [Benchmarks](benchmarks.md)) en het dashboard.
 
 ## Implementatie
 

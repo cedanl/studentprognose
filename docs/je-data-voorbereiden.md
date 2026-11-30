@@ -3,9 +3,14 @@
 Je zet je **ruwe** bestanden in `data/input_raw/`. De tool verwerkt die automatisch (ETL) naar de modelklare bestanden in `data/input/` — die tweede map raak je zelf niet aan. Beide mappen worden voor je aangemaakt door `studentprognose init` en de ETL.
 
 !!! tip "Minimaal nodig voor je eerste eigen run"
-    - [ ] **Studielink-telbestanden** in `data/input_raw/telbestanden/` — voor het cumulatieve spoor en het CWF-model (`-d c`/`-d b`/`-d cwf`)
-    - [ ] **`individuele_aanmelddata.csv`** in `data/input_raw/` — voor het individuele spoor (`-d i`/`-d b`)
-    - [ ] **`oktober_bestand.xlsx`** in `data/input_raw/` — altijd nodig (studentaantallen / ground truth)
+    Voor het **CWF-model** (de standaard) heb je twee bestanden nodig:
+
+    - [ ] **Studielink-telbestanden** in `data/input_raw/telbestanden/` — de aanmeldingen per week
+    - [ ] **`oktober_bestand.xlsx`** in `data/input_raw/` — de oktobertelling: de werkelijke instroom van eerdere jaren, waar het model van leert
+
+    Optioneel, alleen voor de [andere modellen](aan-de-slag.md#andere-modellen-d-c-d-i-d-b):
+
+    - [ ] **`individuele_aanmelddata.csv`** in `data/input_raw/` — voor het individuele spoor (`-d i`/`-d b`). Dat is ook de enige route als je (nog) geen oktobertelling hebt: het individuele spoor leert van de inschrijfstatus per aanmelder.
 
     Alleen even uitproberen? Gebruik de [demodata via de Snelstart](snelstart.md) — dan heb je hier nog niks voor nodig.
 
@@ -55,7 +60,29 @@ Gebruikt jouw instelling een andere conventie? Geef in `configuration.json` eige
 
 Andere karakters worden letterlijk gematcht. Zie [`telbestand_filename_patterns`](configuratie-referentie.md#telbestand_filename_patterns-bestandsnaampatronen-voor-telbestanden) voor de volledige uitleg.
 
-### Individuele aanmelddata
+### Oktobertelling (telbestand studenten)
+
+Pad: `data/input_raw/oktober_bestand.xlsx` · Bron: door je instelling aangeleverd
+
+Bevat de werkelijke inschrijvingen per collegejaar, opleiding (`Isatcode`), herkomst en examentype. Dit is de ground truth: het **CWF-model** leert hieruit welk deel van de aanmeldpijplijn zich in eerdere jaren echt inschreef, het cumulatieve spoor gebruikt het als leerdoel en voor het ratio-model, en alle modellen worden ertegen geëvalueerd. Zonder dit bestand stopt een standaardrun direct met een melding; alleen het individuele spoor (`-d i`) werkt zonder. Elke rij is een telling geaggregeerd op die combinatie van dimensies; de meeste instellingen genereren dit bestand uit hun SIS/datawarehouse (Osiris, Usis, of vergelijkbaar).
+
+| Canonieke naam | Omschrijving |
+|----------------|-------------|
+| `Collegejaar` | Collegejaar |
+| `Isatcode` | **CROHO-code — de joinsleutel met de features.** Moet gelijk zijn aan de `Isatcode` in de telbestanden. |
+| `Groepeernaam Croho` | Naam van de opleiding (optioneel, voor leesbaarheid; niet de joinsleutel) |
+| `Aantal eerstejaars croho` | Aantal eerstejaars |
+| `EER-NL-nietEER` | Herkomstgroep |
+| `Examentype code` | Examentype, bv. `Bachelor eerstejaars`, `Bachelor hogerejaars`, `Master` |
+| `Aantal Hoofdinschrijvingen` | Aantal hoofdinschrijvingen |
+
+!!! warning "`Isatcode` is verplicht en moet matchen met de telbestanden"
+    De studentaantallen worden op de **`Isatcode`** gekoppeld aan de vooraanmeldingen, niet op de opleidingsnaam (die per instelling verschilt). Komen de codes niet overeen, dan blijft de koppeling leeg: het CWF-model vindt dan geen historische instroom (lege `Prognose_cwf`) en het cumulatieve model traint zonder labels.
+
+??? note "Waarom heet het bestand `oktober_bestand.xlsx`?"
+    Historische naam. De bestandsnaam en configuratiesleutels (`path_raw_october`, `columns.oktober`) zijn ongewijzigd gelaten om bestaande installaties niet te breken. Inhoudelijk is het een telbestand met studentaantallen.
+
+### Individuele aanmelddata (optioneel)
 
 Pad: `data/input_raw/individuele_aanmelddata.csv` · Bron: Osiris / Usis · Scheidingsteken: `;`
 
@@ -91,28 +118,6 @@ Eén rij per aanmelding. De *Rol* geeft aan hoe de pipeline een veld gebruikt: *
     | `Aantal studenten` | basis | Tellerveld (meestal `1` per rij) |
 
     De classifier-features zijn instelbaar onder `model_features.classifier` — zie [Configuratie](configuratie-referentie.md#columns-kolomnamen-mapping).
-
-### Telbestand studenten
-
-Pad: `data/input_raw/oktober_bestand.xlsx` · Bron: door je instelling aangeleverd
-
-Bevat de werkelijke inschrijvingen per collegejaar, opleiding (`Isatcode`), herkomst en examentype — de ground truth waarop het model wordt geëvalueerd en die het ratio-model voedt. Elke rij is een telling geaggregeerd op die combinatie van dimensies; de meeste instellingen genereren dit bestand uit hun SIS/datawarehouse (Osiris, Usis, of vergelijkbaar).
-
-| Canonieke naam | Omschrijving |
-|----------------|-------------|
-| `Collegejaar` | Collegejaar |
-| `Isatcode` | **CROHO-code — de joinsleutel met de features.** Moet gelijk zijn aan de `Isatcode` in de telbestanden. |
-| `Groepeernaam Croho` | Naam van de opleiding (optioneel, voor leesbaarheid; niet de joinsleutel) |
-| `Aantal eerstejaars croho` | Aantal eerstejaars |
-| `EER-NL-nietEER` | Herkomstgroep |
-| `Examentype code` | Examentype, bv. `Bachelor eerstejaars`, `Bachelor hogerejaars`, `Master` |
-| `Aantal Hoofdinschrijvingen` | Aantal hoofdinschrijvingen |
-
-!!! warning "`Isatcode` is verplicht en moet matchen met de telbestanden"
-    De studentaantallen worden op de **`Isatcode`** gekoppeld aan de vooraanmeldingen, niet op de opleidingsnaam (die per instelling verschilt). Komen de codes niet overeen, dan blijft de koppeling leeg en traint het cumulatieve model zonder labels.
-
-??? note "Waarom heet het bestand `oktober_bestand.xlsx`?"
-    Historische naam. De bestandsnaam en configuratiesleutels (`path_raw_october`, `columns.oktober`) zijn ongewijzigd gelaten om bestaande installaties niet te breken. Inhoudelijk is het een telbestand met studentaantallen.
 
 ## ETL-stappen
 
@@ -164,9 +169,9 @@ Dit zijn de bestanden die het model direct inleest. De ETL maakt ze aan; bij `--
 
 | Bestand | Wanneer nodig | Bron |
 |---------|---------------|------|
-| `vooraanmeldingen_cumulatief.csv` | `-d c`, `-d b` of `-d cwf` | ETL stap 1+2 |
+| `vooraanmeldingen_cumulatief.csv` | `-d cwf` (standaard), `-d c` of `-d b` | ETL stap 1+2 |
+| `student_count_first-years.xlsx` | `-d cwf` (standaard), `-d c` of `-d b` | ETL stap 3 |
 | `vooraanmeldingen_individueel.csv` | `-d i` of `-d b` | ETL stap 4 |
-| `student_count_first-years.xlsx` | Altijd | ETL stap 3 |
 | `student_volume.xlsx` | Alleen bij `-sy v` | ETL stap 3 |
 | `ensemble_weights.xlsx` | Optioneel | `scripts/calculate_ensemble_weights.py` |
 | `totaal_cumulatief.xlsx` / `totaal_individueel.xlsx` | Optioneel | `scripts/append_studentcount_and_compute_errors.py` |

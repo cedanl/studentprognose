@@ -28,6 +28,43 @@ class TestParseArgs:
         assert cfg.weeks == [datetime.date.today().isocalendar()[1]]
         assert cfg.noetl is False
 
+    def test_default_dataset_is_cwf(self):
+        # Sinds #332 is CWF de standaard als -d ontbreekt (was: -d b).
+        cfg = parse_args(["prog"])
+        assert cfg.data_option == DataOption.CWF
+        assert cfg.dataset_specified is False
+
+    def test_pipeline_config_default_matches_cli_default(self):
+        from studentprognose.cli import DEFAULT_DATA_OPTION, PipelineConfig
+
+        assert DEFAULT_DATA_OPTION == DataOption.CWF
+        assert PipelineConfig().data_option == DEFAULT_DATA_OPTION
+
+    @pytest.mark.parametrize(
+        "flag, expected",
+        [
+            ("b", DataOption.BOTH_DATASETS),
+            ("both", DataOption.BOTH_DATASETS),
+            ("c", DataOption.CUMULATIVE),
+            ("i", DataOption.INDIVIDUAL),
+            ("cwf", DataOption.CWF),
+        ],
+    )
+    def test_explicit_dataset_still_works(self, flag, expected):
+        # Bestaande scripts met -d c / -d b moeten blijven werken.
+        cfg = parse_args(["prog", "-d", flag])
+        assert cfg.data_option == expected
+        assert cfg.dataset_specified is True
+
+    def test_help_lists_cwf_first_as_default(self, capsys):
+        with pytest.raises(SystemExit) as exc:
+            parse_args(["prog", "--help"])
+        assert exc.value.code == 0
+        out = " ".join(capsys.readouterr().out.split())
+        assert "Model: cwf (default" in out
+        assert out.index("cwf (default") < out.index("c|cumulative")
+        assert "ensemble van beide, default" not in out
+
     def test_week_flag(self):
         cfg = parse_args(["prog", "-w", "10"])
         assert cfg.weeks == [10]
@@ -182,11 +219,6 @@ class TestParseArgs:
         assert cfg.data_option == DataOption.CWF
         assert cfg.dataset_specified is True
 
-    def test_dataset_default_stays_both(self):
-        cfg = parse_args(["prog"])
-        assert cfg.data_option == DataOption.BOTH_DATASETS
-        assert cfg.dataset_specified is False
-
     def test_benchmark_accepts_cwf(self):
         cfg = parse_args(["prog", "benchmark", "-d", "cwf"])
         assert cfg.command == "benchmark"
@@ -229,3 +261,39 @@ def test_no_warnings_never_hides_overridden_hard_stop():
         warnings.warn_explicit("[--yes] extreme afwijking", UserWarning, "x.py", 2, module=module)
     messages = [str(w.message) for w in caught]
     assert messages == ["[--yes] extreme afwijking"]
+
+
+class TestDefaultModelMessages:
+    """Gedrag van main() rond de CWF-default (#332)."""
+
+    def test_skipyears_without_dataset_exits_with_hint(self, capsys):
+        from studentprognose.main import main
+
+        with pytest.raises(SystemExit) as exc:
+            main(["prog", "-sk", "1", "-y", "2024", "-w", "6"])
+        assert exc.value.code == 1
+        out = capsys.readouterr().out
+        assert "ondersteunt geen -sk" in out
+        assert "Je gaf geen -d op" in out
+        assert "-d c" in out
+
+    def test_skipyears_with_explicit_cwf_has_no_default_note(self, capsys):
+        from studentprognose.main import main
+
+        with pytest.raises(SystemExit) as exc:
+            main(["prog", "-d", "cwf", "-sk", "1", "-y", "2024", "-w", "6"])
+        assert exc.value.code == 1
+        out = capsys.readouterr().out
+        assert "ondersteunt geen -sk" in out
+        assert "Je gaf geen -d op" not in out
+
+    def test_model_choice_printed_only_for_default(self, capsys):
+        from studentprognose.main import _print_model_choice
+
+        _print_model_choice(parse_args(["prog"]))
+        out = capsys.readouterr().out
+        assert "Model: CWF (standaard, -d cwf)" in out
+        assert "-d c" in out
+
+        _print_model_choice(parse_args(["prog", "-d", "b"]))
+        assert capsys.readouterr().out == ""

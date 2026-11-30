@@ -213,9 +213,13 @@ def load_data(configuration, data_option):
         else None
     )
 
+    # Ontbreekt het bestand (geen oktobertelling aangeleverd), dan None i.p.v. een
+    # FileNotFoundError: zo kan -d cwf een duidelijke melding geven en draait
+    # -d c zonder studentaantallen door, net als bij de andere optionele bestanden.
+    path_student_count = paths["path_student_count_first-years"]
     data_student_numbers_first_years = (
-        pd.read_excel(paths["path_student_count_first-years"])
-        if paths["path_student_count_first-years"] != ""
+        pd.read_excel(path_student_count)
+        if path_student_count != "" and os.path.exists(path_student_count)
         else None
     )
 

@@ -46,10 +46,12 @@ boven een stijgende pijl — en een korte waardepropositie met de belangrijkste
 toepassingen van instroom-prognoses.
 
 Op de startpagina staat een knop **"Probeer direct met demodata"**. Die zet
-automatisch een tijdelijk project op, downloadt de demodataset en draait de
-pipeline, inclusief de interactieve dashboards — allemaal met live voortgang. Voor de snelheid beperkt de demo zich tot
+automatisch een tijdelijk project op, downloadt de demodataset en draait het
+CWF-model (collegejaar 2024, week 6), inclusief de interactieve dashboards — allemaal met live voortgang. Voor de snelheid beperkt de demo zich tot
 een subset (Master, Niet-EER). Na afloop open je met één klik het
-resultatenoverzicht. Ideaal om de tool te verkennen zonder eigen data.
+resultatenoverzicht, met per opleiding de prognose, het interval en het
+betrouwbaarheidslabel. Week 6 is vroeg in de aanmeldcyclus, dus verwacht vooral
+Oranje en Rood. Ideaal om de tool te verkennen zonder eigen data.
 
 Tijdens het downloaden zie je hoeveel procent binnen is. Lukt de download niet
 (bijvoorbeeld door een trage of wegvallende verbinding), dan stopt hij na hooguit

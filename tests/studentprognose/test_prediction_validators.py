@@ -235,6 +235,29 @@ class TestCheckTrendRealism:
             _check_trend_realism(curr_preds, curr_preds, last_year_cum, 2024, 10)
         assert len(w) >= 1
 
+    def test_warning_names_ensemble_for_ensemble_run(self):
+        curr_preds = _make_predictions(2024, 10, prediction=5)
+        last_year_cum = _make_cumulative(2023, 10, gewogen=100)
+        with pytest.warns(UserWarning, match="ensemble wijkt sterk af"):
+            _check_trend_realism(curr_preds, curr_preds, last_year_cum, 2024, 10)
+
+    def test_warning_names_cwf_for_cwf_run(self):
+        # Bij -d cwf (de standaard) draait er geen ensemble; de melding moet het
+        # model noemen dat werkelijk voorspelde (#332).
+        curr_preds = _make_predictions(2024, 10, prediction=5).rename(
+            columns={"Ensemble_prediction": "Prognose_cwf"}
+        )
+        last_year_cum = _make_cumulative(2023, 10, gewogen=100)
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            _check_trend_realism(
+                curr_preds, curr_preds, last_year_cum, 2024, 10,
+                prediction_col="Prognose_cwf",
+            )
+        messages = [str(x.message) for x in w]
+        assert any("CWF-prognose wijkt sterk af" in m for m in messages)
+        assert not any("ensemble" in m for m in messages)
+
     def test_normal_yoy_deviation_no_warn(self):
         curr_preds = _make_predictions(2024, 10, prediction=100)
         last_year_cum = _make_cumulative(2023, 10, gewogen=105)

@@ -157,7 +157,12 @@ def main(argv):
 
     if cfg.data_option == DataOption.CWF and cfg.skip_years > 0:
         print("Fout: het CWF-model ondersteunt geen -sk/--skipyears. Laat de vlag weg.")
+        if not cfg.dataset_specified:
+            print(f"  {_DEFAULT_MODEL_NOTE}")
+            print("  Backtesten met -sk kan met -d c (cumulatief) of -d b (beide sporen).")
         sys.exit(1)
+
+    _print_model_choice(cfg)
 
     # Step 0: Validate raw input data, then run ETL (skip both with --noetl)
     print("Loading configuration...")
@@ -199,6 +204,12 @@ def main(argv):
             f"({configuration['paths'].get('path_student_count_first-years')!r} ontbreekt)."
         )
         print("  Zet het oktoberbestand in data/input_raw/ en draai zonder --noetl.")
+        print(
+            "  Geen oktobertelling beschikbaar? Dan kan alleen het individuele spoor "
+            "(-d i) een prognose maken, als je individuele aanmelddata hebt."
+        )
+        if not cfg.dataset_specified:
+            print(f"  {_DEFAULT_MODEL_NOTE}")
         sys.exit(1)
 
     _apply_auto_defaults(datasets, cfg, configuration)
@@ -217,6 +228,30 @@ def main(argv):
             "programmasleutel uit je data) en probeer opnieuw."
         )
         sys.exit(1)
+
+
+_DEFAULT_MODEL_NOTE = (
+    "Je gaf geen -d op: het CWF-model (-d cwf) is de standaard "
+    "(tot en met v1.8 was dat -d b)."
+)
+
+
+def _print_model_choice(cfg: PipelineConfig) -> None:
+    """Meld welk model draait als de gebruiker geen ``-d`` opgaf.
+
+    Wie ``studentprognose`` zonder ``-d`` draait (bijv. vanuit een taakplanner),
+    krijgt sinds #332 het CWF-model in plaats van beide sporen. Eén regel in de
+    log maakt die keuze zichtbaar, inclusief hoe je terug kunt.
+
+    Args:
+        cfg: De geparste pipelineconfiguratie.
+    """
+    if cfg.dataset_specified or cfg.data_option != DataOption.CWF:
+        return
+    print(
+        "Model: CWF (standaard, -d cwf). Kies -d c, -d i of -d b voor het "
+        "cumulatieve, individuele of gecombineerde spoor."
+    )
 
 
 def cli():

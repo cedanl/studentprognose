@@ -63,10 +63,10 @@ Na installatie:
 
 ```bash
 studentprognose init           # mapstructuur aanmaken + demodata downloaden (optioneel)
-studentprognose -d c -y 2024   # eerste prognose op demodata
+studentprognose -y 2024 -w 6   # eerste prognose op demodata (CWF-model, de standaard)
 ```
 
-`init` vraagt of je demodata wilt downloaden (6 MB, beide sporen) zodat je direct kunt starten. Kies `n` als je meteen je eigen data wilt gebruiken.
+Je krijgt per opleiding een verwachte instroom, een bandbreedte (95%-predictie-interval) en een betrouwbaarheidslabel (Groen/Oranje/Rood). `init` vraagt of je demodata wilt downloaden (6 MB) zodat je direct kunt starten. Kies `n` als je meteen je eigen data wilt gebruiken.
 
 Voor geautomatiseerde runs (cron, taakplanner) — sla de interactieve prompt over:
 
@@ -90,7 +90,7 @@ Dit model is gebouwd voor **data-analisten bij Nederlandse onderwijsinstellingen
 | **Bring Your Own Data** | Je levert je eigen data aan — er wordt niets extern gedeeld |
 | **Privacy-vriendelijk** | Draait volledig lokaal op je eigen machine |
 | **Open source** | Transparant, aanpasbaar en gratis te gebruiken |
-| **Demodata via init** | Direct uitproberen zonder eigen data — `studentprognose init` downloadt 6 MB demodata (beide sporen) op aanvraag |
+| **Demodata via init** | Direct uitproberen zonder eigen data — `studentprognose init` downloadt 6 MB demodata (telbestanden, oktobertelling en individuele aanmelddata) op aanvraag |
 
 ---
 
@@ -115,12 +115,12 @@ curl -LsSf https://astral.sh/uv/install.sh | sh
 git clone https://github.com/cedanl/studentprognose.git
 cd studentprognose
 
-# 3. Draai het model met demodata
-uv run studentprognose -w 6 -y 2020
+# 3. Draai het model met demodata (CWF-model, de standaard)
+uv run studentprognose -w 6 -y 2024
 ```
 
 > [!NOTE]
-> Demodata is meegeleverd in `data/input_raw/`, zodat je direct kunt starten. Gebruik `-y 2020` t/m `-y 2024` en `-w 1` t/m `-w 52`.
+> Demodata is meegeleverd in `data/input_raw/`, zodat je direct kunt starten. Gebruik `-y 2021` t/m `-y 2024` en `-w 1` t/m `-w 52`: het CWF-model leert van eerdere jaren, dus het eerste demojaar (2020) heeft geen voorgangers. In 2024 zie je ook Oranje labels, en later in het jaar (bijv. `-w 26`) Groene.
 
 ---
 
@@ -139,27 +139,36 @@ Open daarna [http://localhost:8080](http://localhost:8080) in je browser. De int
 ## ✨ Gebruik
 
 > [!IMPORTANT]
-> Dit model werkt met **Studielink-telbestanden**. Je hebt deze data nodig om voorspellingen te maken voor jouw instelling; de meegeleverde demodata laat je het model eerst uitproberen. Zie [Je data voorbereiden](https://cedanl.github.io/studentprognose/je-data-voorbereiden/).
+> Dit model werkt met **Studielink-telbestanden** en de **oktobertelling** van je instelling (de werkelijke eerstejaarsinstroom van eerdere jaren). Je hebt deze data nodig om voorspellingen te maken voor jouw instelling; de meegeleverde demodata laat je het model eerst uitproberen. Zie [Je data voorbereiden](https://cedanl.github.io/studentprognose/je-data-voorbereiden/).
 
 
 ```bash
-studentprognose -w 6 -y 2024                  # specifieke week en jaar
+studentprognose -w 6 -y 2024                  # CWF-prognose + interval + label voor week 6
 studentprognose -w 10 : 20 -y 2023            # weekbereik
-studentprognose -d c                           # alleen cumulatief spoor
-studentprognose -d c --institution 21PC        # scoop de teldata op je eigen instelling
-studentprognose -y 2023 2024 -w 10 : 20 -d b  # meerdere jaren, beide sporen
-studentprognose -d cwf -w 16 -y 2025           # CWF-model: prognose + interval + betrouwbaarheidslabel
+studentprognose -w 16 -y 2025 --dashboard     # met interactief dashboard
+studentprognose --institution 21PC             # scoop de teldata op je eigen instelling
 
-studentprognose benchmark -d c -w 12           # vergelijk alternatieve modellen
 studentprognose benchmark -d cwf -w 12         # backtest van het CWF-model
+```
+
+Andere modellen kies je met `-d`; bestaande scripts met `-d c` of `-d b` blijven gewoon werken:
+
+```bash
+studentprognose -d c -w 6 -y 2024              # cumulatief spoor (SARIMA + XGBoost + ratio)
+studentprognose -d i -w 6 -y 2024              # individueel spoor (geen oktobertelling nodig)
+studentprognose -y 2023 2024 -w 10 : 20 -d b  # meerdere jaren, beide sporen (ensemble)
+studentprognose benchmark -d c -w 12           # vergelijk alternatieve modellen voor het cumulatieve spoor
 studentprognose tune -d c -w 12                # stem hyperparameters af (cumulatieve regressor)
 ```
+
+> [!NOTE]
+> Tot en met v1.8 draaide `studentprognose` zonder `-d` beide sporen (`-d b`). Nu is dat het CWF-model. Draai je de tool vanuit een taakplanner zonder `-d` en wil je het oude gedrag houden, voeg dan `-d b` toe.
 
 | Vlag | Beschrijving | Opties |
 |------|-------------|--------|
 | `-w` | Voorspelweek(en) | weeknummers of bereik, bijv. `10 : 20` |
 | `-y` | Voorspeljaar(en) | bijv. `2024` of `2023 2024` |
-| `-d` | Dataset / model | `i`ndividual, `c`umulative, `b`oth (standaard), `cwf` |
+| `-d` | Model | `cwf` (standaard), `c`umulative, `i`ndividual, `b`oth |
 | `--institution` | Beperk teldata tot instelling(en) | Brincode(s), bijv. `21PC`; standaard alle |
 | `--noetl` | Sla ETL over | als je al verwerkte data in `data/input/` hebt |
 | `--yes` | Sla interactieve prompts over | voor CI/CD en cron |
@@ -169,16 +178,22 @@ studentprognose tune -d c -w 12                # stem hyperparameters af (cumula
 
 | Model | `-d` | Data | Wat je krijgt |
 |-------|------|------|---------------|
+| **CWF** (standaard) | `cwf` | Telbestanden + oktobertelling | Eindinstroom uit de aanmeldingen met een recency-gewogen ratio, inclusief **95%-predictie-interval** en **betrouwbaarheidslabel** (Groen/Oranje/Rood) |
+
+Het [CWF-model](https://cedanl.github.io/studentprognose/methodologie/cwf/) (confidence-weighted forecast) is de hoofdroute omdat het niet alleen een getal geeft, maar ook hoe zeker dat getal is: de bandbreedte en het label vertellen per opleiding of je de prognose kunt gebruiken of kritisch moet bekijken. Het model is gebaseerd op het model van Radboud Institutional Research (MIT-licentie).
+
+**Andere modellen.** Het oorspronkelijke ensemble blijft beschikbaar, bijvoorbeeld om je prognoses te vergelijken met eerdere runs. Heb je (nog) geen oktobertelling, dan is het individuele spoor de enige route: dat leert van de inschrijfstatus per aanmelder in plaats van van de instroom van eerdere jaren.
+
+| Model | `-d` | Data | Wat je krijgt |
+|-------|------|------|---------------|
 | **Cumulatief** | `c` | Studielink-telbestanden | SARIMA-extrapolatie van de aanmeldcurve → XGBoost-regressor, plus het ratio-model |
 | **Individueel** | `i` | Individuele aanmelddata | Inschrijfkans per aanmelder (XGBoost-classifier), opgeteld en doorgetrokken met SARIMA |
 | **Beide** | `b` | Beide | Ensemble van het cumulatieve en individuele spoor |
-| **CWF** | `cwf` | Telbestanden + oktobertelling | Eindinstroom uit de aanmeldingen met een recency-gewogen ratio, inclusief **95%-predictie-interval** en **betrouwbaarheidslabel** (Groen/Oranje/Rood) |
 
-Het [CWF-model](https://cedanl.github.io/studentprognose/methodologie/cwf/) (confidence-weighted forecast) is gebaseerd op het model van Radboud Institutional Research (MIT-licentie) en draait los van het ensemble.
-
-Naast voorspellen kun je met het `benchmark`-subcommando alternatieve ML-modellen vergelijken op je eigen data:
+Naast voorspellen kun je met het `benchmark`-subcommando alternatieve modellen vergelijken op je eigen data:
 
 ```bash
+studentprognose benchmark -d cwf               # backtest van het CWF-model
 studentprognose benchmark -d c                 # vergelijk cumulatieve modellen
 ```
 
@@ -192,22 +207,25 @@ Zie de [documentatie](https://cedanl.github.io/studentprognose/aan-de-slag/#cli-
 
 | Bestand | Beschrijving |
 |---------|-------------|
-| **individual** | Individuele (voor)aanmeldingen per student. Voedt het [individueel model](https://cedanl.github.io/studentprognose/methodologie/individueel/) (XGBoost classifier + SARIMA) en levert de `SARIMA_individual` voorspelling. |
-| **cumulative** | Aantal aanmeldingen per opleiding, herkomst, jaar, week en herinschrijving. Wordt gebruikt voor de SARIMA_cumulative voorspelling. Verkregen via Studielink. |
+| **cumulative** | Aantal aanmeldingen per opleiding, herkomst, jaar, week en herinschrijving, verkregen via Studielink. Basis voor het CWF-model en het cumulatieve spoor (`SARIMA_cumulative`). |
+| **student_count_first-years** | Werkelijk aantal eerstejaars studenten per jaar, opleiding en herkomst (uit de oktobertelling). Verplicht voor het CWF-model, de standaard. |
+| **individual** | Individuele (voor)aanmeldingen per student. Alleen voor `-d i` en `-d b`: voedt het [individueel model](https://cedanl.github.io/studentprognose/methodologie/individueel/) (XGBoost classifier + SARIMA) en levert de `SARIMA_individual` voorspelling. |
 | **latest** | Per opleiding, herkomst, jaar en week: aanmeldingen, voorspellingen en foutwaarden (MAE/MAPE). |
-| **student_count_first-years** | Werkelijk aantal eerstejaars studenten per jaar, opleiding en herkomst. Verplicht voor `-d cwf`. |
 | **student_volume** | Werkelijk totaal aantal ingeschreven studenten per jaar, opleiding en herkomst (alleen nodig bij `-sy v`). |
-| **weighted_ensemble** | Gewichten per model voor de ensemble-voorspelling. |
+| **weighted_ensemble** | Gewichten per model voor de ensemble-voorspelling (alleen `-d b`). |
 
 ### Output
 
-| Bestand | Beschrijving |
-|---------|-------------|
-| **output_prelim.xlsx** | Voorlopige output met alle voorspellingen van de huidige run. |
-| **output_first-years.xlsx** | Volledige output met voorspellingen voor eerstejaars studenten. |
-| **output_volume.xlsx** | Volledige output met volume-voorspellingen (totaal). |
+Een standaardrun (CWF) schrijft `data/output/output_first-years_cwf.xlsx`. Per opleiding, herkomst en week vind je daar:
 
-Bij `-d cwf` heten de bestanden `output_first-years_cwf.xlsx` enz., met de kolommen `Prognose_cwf`, `cwf_ondergrens`, `cwf_bovengrens`, `cwf_betrouwbaarheid`, `cwf_vulgraad` en `cwf_ratiofactor`.
+| Kolom | Betekenis |
+|-------|-----------|
+| **Prognose_cwf** | Verwachte eerstejaarsinstroom |
+| **cwf_ondergrens** / **cwf_bovengrens** | 95%-predictie-interval rond de prognose |
+| **cwf_betrouwbaarheid** | Groen, Oranje of Rood: hoe zwaar je op deze prognose kunt leunen |
+| **cwf_vulgraad**, **cwf_ratiofactor** | Hoe ver de aanmeldingen zijn ten opzichte van eerdere jaren, en de factor waarmee ze zijn opgehoogd |
+
+Met `--dashboard` komt er een interactief dashboard bij in `data/output/visualisations/cwf/`. De andere modellen schrijven `output_prelim_<spoor>.xlsx` en `output_first-years_<spoor>.xlsx` (`cumulatief`, `individueel` of `beide`) met hun eigen prognosekolommen; zie [Output lezen](https://cedanl.github.io/studentprognose/output-begrijpen/).
 
 ---
 
@@ -228,16 +246,16 @@ Bij `-d cwf` heten de bestanden `output_first-years_cwf.xlsx` enz., met de kolom
 
 **Modus-specifieke stappen** (vervolgen op de gedeelde stappen):
 
-| Stap | Fase | Individual (`-d i`) | Cumulative (`-d c`) | Both (`-d b`) | CWF (`-d cwf`) |
-|------|------|---------------------|---------------------|---------------|----------------|
-| 7 | Preprocessing | `strategies/individual` | `strategies/cumulative` | individual → cumulative | `strategies/cumulative` → `strategies/cwf` (vulgraad, herkomst *Onbekend*) |
+| Stap | Fase | CWF (`-d cwf`) | Cumulative (`-d c`) | Individual (`-d i`) | Both (`-d b`) |
+|------|------|----------------|---------------------|---------------------|---------------|
+| 7 | Preprocessing | `strategies/cumulative` → `strategies/cwf` (vulgraad, herkomst *Onbekend*) | `strategies/cumulative` | `strategies/individual` | individual → cumulative |
 | 8 | Filtering | `strategies/base` | `strategies/base` | `strategies/base` | `strategies/base` |
-| 9 | Classificatie | `models/xgboost_classifier` | — | `models/xgboost_classifier` | — |
-| 10 | Transformatie | `data/transforms` | — | `data/transforms` | — |
-| 11 | SARIMA | `models/sarima` (individual) | `models/sarima` → `data/transforms` | `models/sarima` (both) | — |
-| 12 | XGBoost regressor | — | `models/xgboost_regressor` | `models/xgboost_regressor` | — |
-| 13 | Ratio model / CWF-model | — | `models/ratio` | `models/ratio` | `models/cwf` + `models/cwf_interval` (prognose, interval, label, NF-cap) |
-| 14 | Postprocessing + Opslaan | `output/postprocessor` | `output/postprocessor` | `output/postprocessor` | `output/postprocessor` (geen ensemble) |
+| 9 | Classificatie | — | — | `models/xgboost_classifier` | `models/xgboost_classifier` |
+| 10 | Transformatie | — | — | `data/transforms` | `data/transforms` |
+| 11 | SARIMA | — | `models/sarima` → `data/transforms` | `models/sarima` (individual) | `models/sarima` (both) |
+| 12 | XGBoost regressor | — | `models/xgboost_regressor` | — | `models/xgboost_regressor` |
+| 13 | Ratio model / CWF-model | `models/cwf` + `models/cwf_interval` (prognose, interval, label, NF-cap) | `models/ratio` | — | `models/ratio` |
+| 14 | Postprocessing + Opslaan | `output/postprocessor` (geen ensemble) | `output/postprocessor` | `output/postprocessor` | `output/postprocessor` |
 
 Zie [`doc/PIPELINE.md`](doc/PIPELINE.md) voor de gedetailleerde end-to-end pipeline (inclusief Mermaid-diagrammen). Voor een uitleg van het individueel spoor, zie [Individueel model](https://cedanl.github.io/studentprognose/methodologie/individueel/) in de methodologische documentatie.
 

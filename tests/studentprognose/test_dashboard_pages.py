@@ -882,6 +882,24 @@ def test_cwf_page_is_written_with_nav(tmp_path, studentcount):
     assert "../final/dashboard_cwf.html" in page
 
 
+def test_final_overview_of_cwf_run_points_to_cwf_interval(tmp_path, studentcount):
+    """Het eindoverzicht van een CWF-run verwijst naar interval en label (#332).
+
+    De verwijzing staat in de gedeelde template en verschijnt in de browser als
+    ``Prognose_cwf`` een van de modellen in de payload is; bewaak beide kanten.
+    """
+    payload = performance_page.build_payload(
+        _cwf_output(), _cumulative(), studentcount, 2024, 10,
+        [str(w) for w in range(1, 53)], 38, track="final",
+    )
+    assert "Prognose_cwf" in [m["key"] for m in payload["performance"]["models"]]
+
+    _builder(tmp_path, _cwf_output(), studentcount, option=DataOption.CWF).build_and_save()
+    page = (tmp_path / "data/output/visualisations/final/dashboard_cwf.html").read_text("utf-8")
+    assert 'm.key === "Prognose_cwf"' in page
+    assert 'href="../cwf/dashboard.html"' in page
+
+
 def test_final_overview_is_kept_per_mode(tmp_path, output, studentcount):
     """Een CWF-run overschrijft het eindoverzicht van een cumulatieve run niet (#322)."""
     _builder(tmp_path, output, studentcount).build_and_save()

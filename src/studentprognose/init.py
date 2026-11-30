@@ -22,8 +22,8 @@ Plaats hier je ruwe Studielink-exportbestanden:
 | Bestand/map | Beschrijving |
 |---|---|
 | `telbestanden/` | Wekelijkse Studielink-telbestanden (default: `telbestandY<jaar>W<week>.csv`, instelbaar via `telbestand_filename_patterns`) |
-| `individuele_aanmelddata.csv` | Individuele vooraanmeldingen per student |
-| `oktober_bestand.xlsx` | Telbestand studenten (eigen levering instelling — voor studentaantallen) |
+| `oktober_bestand.xlsx` | Oktobertelling studenten (eigen levering instelling) — nodig voor het CWF-model, de standaard |
+| `individuele_aanmelddata.csv` | Individuele vooraanmeldingen per student — alleen voor `-d i` en `-d b` |
 
 Draai daarna `studentprognose` om de ETL te starten en voorspellingen te genereren.
 """
@@ -31,30 +31,33 @@ Draai daarna `studentprognose` om de ETL te starten en voorspellingen te generer
 _NEXT_STEPS_DEMO = """\
 Demodata staat in data/input_raw/. Draai nu:
 
-  studentprognose -d b -y 2024      # beide sporen, collegejaar 2024
+  studentprognose -y 2024 -w 6      # CWF-model (standaard), collegejaar 2024, week 6
 
 Of met een dashboard:
 
-  studentprognose -d b -y 2024 --dashboard
+  studentprognose -y 2024 -w 6 --dashboard
 
-De demodata bevat zowel telbestanden (cumulatief spoor) als individuele
-aanmelddata (individueel spoor), dus -d c, -d i, -d b en -d cwf werken allemaal.
-Zie: https://cedanl.github.io/studentprognose/je-data-voorbereiden/
+Je krijgt per opleiding een prognose met een bandbreedte en een
+betrouwbaarheidslabel (output_first-years_cwf.xlsx).
+
+De demodata bevat ook individuele aanmelddata, dus de andere sporen werken
+ook: -d c (cumulatief), -d i (individueel) en -d b (beide).
+Zie: https://cedanl.github.io/studentprognose/snelstart/
 """
 
 _NEXT_STEPS_DEMO_CUMULATIVE = """\
 Demodata staat in data/input_raw/. Draai nu:
 
-  studentprognose -d c -y 2024      # cumulatief spoor, collegejaar 2024
+  studentprognose -y 2024 -w 6      # CWF-model (standaard), collegejaar 2024, week 6
 
 Of met een dashboard:
 
-  studentprognose -d c -y 2024 --dashboard
+  studentprognose -y 2024 -w 6 --dashboard
 
-Deze demodata bevat alleen telbestanden (cumulatief spoor); -d c en -d cwf werken
-dus. Voor het individuele spoor (-d i of -d b) heb je eigen individuele aanmelddata
-nodig.
-Zie: https://cedanl.github.io/studentprognose/je-data-voorbereiden/
+Deze demodata bevat geen individuele aanmelddata; naast het CWF-model werkt
+dus ook -d c (cumulatief). Voor het individuele spoor (-d i of -d b) heb je
+eigen individuele aanmelddata nodig.
+Zie: https://cedanl.github.io/studentprognose/snelstart/
 """
 
 _INDIVIDUAL_DEMO_FILE = "individuele_aanmelddata.csv"
@@ -66,16 +69,17 @@ Volgende stappen:
                                     (default-naam: telbestandY<jaar>W<week>.csv;
                                      overschrijf via telbestand_filename_patterns
                                      als je instelling een andere conventie gebruikt)
-  2. Plaats je individuele data in: data/input_raw/individuele_aanmelddata.csv
-  3. Optioneel — telbestand studenten:
-                                    data/input_raw/oktober_bestand.xlsx
-                                    (eigen levering instelling, voor
-                                    berekening van studentaantallen;
-                                    verplicht voor -d cwf)
+  2. Plaats je oktobertelling in:   data/input_raw/oktober_bestand.xlsx
+                                    (eigen levering instelling; de werkelijke
+                                     instroom van eerdere jaren, waar het
+                                     CWF-model van leert)
+  3. Optioneel — individuele data:  data/input_raw/individuele_aanmelddata.csv
+                                    (alleen voor -d i en -d b)
 
   Draaien:
-    studentprognose -w <week> -y <jaar>
-    studentprognose -w <week> -y <jaar> -d cwf   # CWF-model met interval en label
+    studentprognose -w <week> -y <jaar>          # CWF-model met interval en label
+    studentprognose -w <week> -y <jaar> -d c     # cumulatief spoor (ook oktobertelling nodig)
+    studentprognose -w <week> -y <jaar> -d i     # individueel spoor (geen oktobertelling nodig)
 
   Voor geautomatiseerde runs (cron, taakplanner):
     studentprognose -w <week> -y <jaar> --yes

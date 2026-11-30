@@ -22,6 +22,12 @@
 #  10. CWF-model (-d cwf, #308) — run met dashboard levert output met
 #      Prognose_cwf, een consistent interval en geldige labels; -sk wordt
 #      geweigerd.
+#  11. CWF is de standaard (#332) — een run zonder -d levert CWF-output en meldt
+#      dat; zonder oktoberbestand faalt de standaard-run hard met een hint naar
+#      -d i, en -d i levert op die data wél prognoses.
+#
+# Stappen 4, 5 en 8 draaien expliciet -d b (beide sporen): ze bewaken de
+# ensemble-pijplijn, de audittrail en de worker-fallback, niet de default.
 #
 # Gebruik: bash scripts/test_package.sh [--skip-build]
 
@@ -67,7 +73,7 @@ echo "=== [4] Integratiepijplijn met repo-demodata ==="
 cp -r "$REPO_ROOT/data/input_raw/telbestanden"           data/input_raw/
 cp    "$REPO_ROOT/data/input_raw/individuele_aanmelddata.csv" data/input_raw/
 cp    "$REPO_ROOT/data/input_raw/oktober_bestand.xlsx"   data/input_raw/
-uv run studentprognose -w 6 -y 2020 --yes > /dev/null
+uv run studentprognose -w 6 -y 2020 -d b --yes > /dev/null
 [ -f data/output/output_first-years_beide.xlsx ] || { echo "FOUT: output ontbreekt"; exit 1; }
 [ -f data/output/_totaal_first-years_beide.xlsx ] || { echo "FOUT: _totaal_*.xlsx ontbreekt na eerste run"; exit 1; }
 ROWS_AFTER_RUN1=$(uv run python -c "import pandas as pd; print(len(pd.read_excel('data/output/_totaal_first-years_beide.xlsx')))")
@@ -77,7 +83,7 @@ echo ""
 echo "=== [5] --noetl --yes combinatie ==="
 # Stap 4 heeft de verwerkte inputbestanden al aangemaakt in data/input/.
 # --noetl slaat ETL en validatie over; de pipeline moet slagen op de bestaande data.
-uv run studentprognose -w 6 -y 2020 --noetl --yes > /dev/null
+uv run studentprognose -w 6 -y 2020 -d b --noetl --yes > /dev/null
 [ -f data/output/output_first-years_beide.xlsx ] || { echo "FOUT: output ontbreekt na --noetl run"; exit 1; }
 # Identieke run mag de audittrail NIET dupliceren — idempotentie per (jaar, week).
 ROWS_AFTER_RUN2=$(uv run python -c "import pandas as pd; print(len(pd.read_excel('data/output/_totaal_first-years_beide.xlsx')))")
@@ -128,7 +134,7 @@ CRASH_LOG="$WORK_DIR/crash-injection.log"
 # bewijst dat deze run zelf schreef.
 rm -f data/output/output_first-years_beide.xlsx
 if ! STUDENTPROGNOSE_TEST_FORCE_WORKER_CRASH=1 \
-        uv run studentprognose -w 6 -y 2020 --noetl --yes > "$CRASH_LOG" 2>&1; then
+        uv run studentprognose -w 6 -y 2020 -d b --noetl --yes > "$CRASH_LOG" 2>&1; then
     echo "FOUT: pipeline crashte bij geforceerde worker-crash — fallback fired niet"
     tail -n 30 "$CRASH_LOG"
     exit 1
@@ -186,6 +192,46 @@ if uv run studentprognose -w 6 -y 2024 -d cwf -sk 1 --noetl --yes > /dev/null 2>
     echo "FOUT: -d cwf -sk 1 moet falen"
     exit 1
 fi
+echo "OK"
+
+echo ""
+echo "=== [11] CWF is de standaard (zonder -d) ==="
+rm -f data/output/output_first-years_cwf.xlsx
+DEFAULT_LOG="$(uv run studentprognose -w 6 -y 2024 --noetl --yes)"
+[ -f data/output/output_first-years_cwf.xlsx ] || { echo "FOUT: run zonder -d leverde geen CWF-output"; exit 1; }
+grep -q "Model: CWF (standaard" <<< "$DEFAULT_LOG" \
+    || { echo "FOUT: melding over het standaardmodel ontbreekt"; echo "$DEFAULT_LOG" | tail -n 20; exit 1; }
+# Zonder oktoberbestand: standaard-run faalt hard (exit 1) mét hint naar -d i ...
+# `uv run --project "$WORK_DIR"` gebruikt de omgeving uit stap 1 (met de zojuist
+# gebouwde wheel); `uv run --with "$WHEEL"` kan bij een ongewijzigd versienummer
+# een eerder gecachte build van dezelfde wheel-naam pakken.
+NOOKT_DIR="$(mktemp -d)"
+trap 'rm -rf "$WORK_DIR" "$BROKEN_DIR" "$NOOKT_DIR"' EXIT
+mkdir -p "$NOOKT_DIR/data/input_raw" "$NOOKT_DIR/configuration"
+cp -r "$REPO_ROOT/data/input_raw/telbestanden" "$NOOKT_DIR/data/input_raw/"
+cp    "$REPO_ROOT/data/input_raw/individuele_aanmelddata.csv" "$NOOKT_DIR/data/input_raw/"
+cp configuration/configuration.json "$NOOKT_DIR/configuration/"
+set +e
+NOOKT_LOG="$(cd "$NOOKT_DIR" && uv run --project "$WORK_DIR" studentprognose -w 6 -y 2024 --yes 2>&1)"
+NOOKT_RC=$?
+set -e
+[ "$NOOKT_RC" = "1" ] || { echo "FOUT: exitcode 1 verwacht zonder oktoberbestand, kreeg $NOOKT_RC"; echo "$NOOKT_LOG" | tail -n 20; exit 1; }
+grep -q "Oktoberbestand niet gevonden" <<< "$NOOKT_LOG" \
+    || { echo "FOUT: melding over ontbrekend oktoberbestand ontbreekt"; echo "$NOOKT_LOG" | tail -n 20; exit 1; }
+grep -q -- "-d i" <<< "$NOOKT_LOG" \
+    || { echo "FOUT: hint naar -d i ontbreekt"; echo "$NOOKT_LOG" | tail -n 20; exit 1; }
+# ... en het individuele spoor (leert van de inschrijfstatus, niet van de
+# oktobertelling) levert op dezelfde data wél prognoses.
+(cd "$NOOKT_DIR" && uv run --project "$WORK_DIR" studentprognose -w 6 -y 2024 -d i --yes > /dev/null 2>&1) \
+    || { echo "FOUT: -d i faalt zonder oktoberbestand"; exit 1; }
+(cd "$NOOKT_DIR" && uv run --project "$WORK_DIR" python - <<'PYEOF'
+import pandas as pd
+d = pd.read_excel("data/output/output_first-years_individueel.xlsx")
+rows = d[(d["Collegejaar"] == 2024) & (d["Weeknummer"] == 6) & d["SARIMA_individual"].notna()]
+assert not rows.empty, "-d i zonder oktobertelling leverde geen prognoses"
+print(f"  -d i zonder oktobertelling: {len(rows)} prognoses")
+PYEOF
+)
 echo "OK"
 
 echo ""

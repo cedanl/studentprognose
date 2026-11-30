@@ -391,7 +391,7 @@ Volledige lijst van kanonieke kolomnamen die gemapped kunnen worden:
 
 `Collegejaar`, `Isatcode`, `Groepeernaam Croho`, `Aantal eerstejaars croho`, `EER-NL-nietEER`, `Examentype code`, `Aantal Hoofdinschrijvingen`
 
-De sleutel heet `oktober` om historische redenen — zie [Je data klaarzetten](je-data-voorbereiden.md#telbestand-studenten). `Isatcode` is de **joinsleutel** met de vooraanmeldingen (de studentaantallen worden hierop gekoppeld, niet op `Groepeernaam Croho`); zorg dat de codes overeenkomen met die in je telbestanden.
+De sleutel heet `oktober` om historische redenen — zie [Je data klaarzetten](je-data-voorbereiden.md#oktobertelling-telbestand-studenten). `Isatcode` is de **joinsleutel** met de vooraanmeldingen (de studentaantallen worden hierop gekoppeld, niet op `Groepeernaam Croho`); zorg dat de codes overeenkomen met die in je telbestanden.
 
 ### `cumulative` — Studielink cumulatieve data
 

@@ -1036,12 +1036,12 @@ class _HomeView:
                 )
                 return
 
-            self._step("Voorspelling draaien (cumulatief spoor)…")
+            self._step("Voorspelling draaien (CWF-model)…")
             self._pipeline_progress.start()
             rc = await panel.run(
                 # --dashboard: de interactieve dashboards horen bij de eerste
                 # indruk en zijn via Resultaten direct te openen (#322).
-                ["-d", "c", "-w", _DEMO_WEEK, "-y", _DEMO_YEAR, "--yes", "--dashboard"],
+                ["-d", "cwf", "-w", _DEMO_WEEK, "-y", _DEMO_YEAR, "--yes", "--dashboard"],
                 cwd=project_dir,
                 on_line=self._pipeline_progress.on_line,
             )
