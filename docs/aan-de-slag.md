@@ -163,6 +163,9 @@ Hoe de sporen werken staat bij [Methodologie → Cumulatief & individueel](metho
 
 Wil je `studentprognose` aanroepen vanuit een notebook, MS Fabric, Databricks of cloud-opslag, hyperparameters afstemmen, of het model evalueren met scalaire metrieken? Zie [Gevorderd gebruik](gevorderd-gebruik.md). Voor een gewone prognose via de command line heb je dat niet nodig.
 
+!!! tip "Kant-en-klare notebooks voor het dataplatform van je instelling"
+    Voor instellingen is er een aparte, **privé** repository met kant-en-klare notebooks, SQL en uitleg per dataplatform (zoals Microsoft Fabric en Databricks), die instellingen met elkaar delen: [cedanl/studentprognose-platforms](https://github.com/cedanl/studentprognose-platforms). Toegang vraag je aan via [ceda@surf.nl](mailto:ceda@surf.nl). Zonder toegang geeft de link een 404-pagina.
+
 ## Bekende valkuil: stille modus-downgrade
 
 !!! warning "Let op bij `-d b`"
