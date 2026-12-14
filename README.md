@@ -79,6 +79,12 @@ studentprognose -w 6 -y 2024 --yes
 
 Zie de [documentatie](https://cedanl.github.io/studentprognose/aan-de-slag/) voor een complete walkthrough met uitleg over Python-installatie, data klaarzetten en veelvoorkomende fouten.
 
+### 🏛️ Draaien op het dataplatform van je instelling
+
+Wil je Studentprognose draaien op het dataplatform van je instelling, zoals Microsoft Fabric of Databricks? Daarvoor is er een aparte, **privé** repository voor onderwijsinstellingen: [cedanl/studentprognose-platforms](https://github.com/cedanl/studentprognose-platforms). Daarin staan kant-en-klare notebooks, SQL en uitleg per platform, die instellingen met elkaar delen.
+
+Toegang vraag je aan via **[ceda@surf.nl](mailto:ceda@surf.nl)**. Zonder toegang geeft de link een 404-pagina.
+
 ---
 
 ## Waarom dit model?
