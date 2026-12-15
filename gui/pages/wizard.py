@@ -1793,6 +1793,10 @@ class _WizardView:
 
             if returncode == 0:
                 STATE.project_dir = self._project_dir
+                # Keuze over foutmeldingen (gevraagd bij de start) overnemen (#336).
+                from gui.components.consent import sync_active_project
+
+                sync_active_project()
                 await self._goto_upload_step()
         finally:
             self._create_btn.props(remove="loading")

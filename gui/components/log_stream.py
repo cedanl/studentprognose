@@ -130,6 +130,17 @@ class ProcessPanel:
             self._render_error(str(exc))
             return -1
 
+        # Een project zonder eigen keuze krijgt de GUI-keuze voor foutmeldingen
+        # (#336), ook als er sinds het aanmaken geen pagina opnieuw laadde
+        # (bijv. de demo op de startpagina: init en run in één keer).
+        from gui.components.consent import gui_choice, sync_project_consent
+        from nicegui import app
+
+        sync_project_consent(
+            os.path.join(cwd, "configuration", "configuration.json"),
+            gui_choice(app.storage.general),
+        )
+
         try:
             self._process = await asyncio.create_subprocess_exec(
                 exe,

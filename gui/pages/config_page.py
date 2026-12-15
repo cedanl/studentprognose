@@ -1418,7 +1418,7 @@ class _ConfigView:
         consent = block.get("consent")
         status = {True: "aan", False: "uit"}.get(consent, "nog niet gekozen")
         with ui.expansion(
-            f"Foutmeldingen delen — {status}", icon="bug_report", value=consent is None
+            f"Foutmeldingen delen — {status}", icon="bug_report", value=False
         ).classes("w-full mb-3").style(
             "background: white; border-radius: 10px; overflow: hidden; "
             "border: 1px solid #e0e0e0; border-left: 4px solid #9e9e9e; "
@@ -1431,7 +1431,10 @@ class _ConfigView:
             ).classes("mt-3")
 
             def _on_change(e) -> None:
+                from gui.components.consent import remember_choice
+
                 block["consent"] = bool(e.value)
+                remember_choice(bool(e.value))
                 expansion.props(
                     f'label="Foutmeldingen delen — {"aan" if e.value else "uit"}"'
                 )
