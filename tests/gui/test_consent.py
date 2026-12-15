@@ -17,14 +17,16 @@ def _config(tmp_path, value):
 # ─── Vraag bij de start ────────────────────────────────────────────────────
 
 
-def test_asks_at_start_when_gui_has_no_choice():
-    # Geen project nodig: de vraag komt op de eerste pagina.
-    assert consent.should_ask({}) is True
+def test_asks_in_new_tab():
+    # Nieuw tabblad/venster/incognito: lege tab-opslag. Ook met een eerdere
+    # keuze komt de vraag dan opnieuw.
+    assert consent.should_ask_in_tab({}) is True
 
 
-@pytest.mark.parametrize("value", [True, False])
-def test_does_not_ask_once_chosen(value):
-    assert consent.should_ask({consent.STORAGE_KEY: value}) is False
+def test_asks_only_once_per_tab():
+    tab = {}
+    consent.mark_asked_in_tab(tab)
+    assert consent.should_ask_in_tab(tab) is False
 
 
 @pytest.mark.parametrize("value", [None, "ja", 1])
@@ -65,3 +67,38 @@ def test_explanation_lists_what_is_not_sent():
     joined = " ".join(consent.NOT_SENT)
     for word in ("data", "persoonsgegevens", "bestandspaden", "pakketten"):
         assert word in joined
+
+
+# ─── Schakelaar in de zijbalk ──────────────────────────────────────────────
+
+
+def test_toggle_shows_project_choice_first(tmp_path):
+    path = _config(tmp_path, False)
+    assert consent.current_choice(path, {consent.STORAGE_KEY: True}) is False
+
+
+def test_toggle_falls_back_to_gui_choice(tmp_path):
+    path = _config(tmp_path, None)
+    assert consent.current_choice(path, {consent.STORAGE_KEY: True}) is True
+    assert consent.current_choice(None, {consent.STORAGE_KEY: True}) is True
+
+
+def test_toggle_without_any_choice_is_off():
+    assert consent.current_choice(None, {}) is False
+
+
+@pytest.mark.parametrize("choice", [True, False])
+def test_toggle_overwrites_project_choice(tmp_path, monkeypatch, choice):
+    stored = {}
+    monkeypatch.setattr(consent, "remember_choice", lambda c: stored.update(v=c))
+    path = _config(tmp_path, not choice)
+    assert consent.set_choice(path, choice) is True
+    assert read_consent(path) is choice
+    assert stored == {"v": choice}
+
+
+def test_toggle_without_project_only_remembers(monkeypatch):
+    stored = {}
+    monkeypatch.setattr(consent, "remember_choice", lambda c: stored.update(v=c))
+    assert consent.set_choice(None, True) is False
+    assert stored == {"v": True}

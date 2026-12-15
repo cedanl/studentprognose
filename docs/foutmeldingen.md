@@ -28,7 +28,7 @@ studentprognose --foutmeldingen uit      # toestemming intrekken
 studentprognose --foutmeldingen status   # huidige keuze tonen
 ```
 
-**In de grafische interface** verschijnt de vraag direct bij de eerste start, nog vóór je een project kiest. De GUI onthoudt je antwoord en neemt het over in elk project dat je opent of aanmaakt en dat nog geen keuze heeft. Een project met een eigen keuze houdt die. Je wijzigt de keuze per project onder **Configuratie → Geavanceerd → Foutmeldingen delen**.
+**In de grafische interface** verschijnt de vraag elke keer dat je de GUI in je browser opent (nieuw tabblad of venster, ook incognito), nog vóór je een project kiest. Je antwoord geldt voor het actieve project en wordt overgenomen in elk project dat je opent of aanmaakt en nog geen keuze heeft. Daarna zet je het aan of uit met de schakelaar **Foutmeldingen delen** linksonder in de zijbalk; de **i**-knop ernaast opent de uitleg opnieuw. Die geldt voor het actieve project en voor projecten die je daarna opent zonder eigen keuze.
 
 **Geautomatiseerde runs** (cron, taakplanner, notebooks, CI, of een run met `--yes`) vragen nooit iets en versturen nooit iets, tenzij `"consent": true` vooraf in de configuratie staat.
 

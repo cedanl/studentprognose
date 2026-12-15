@@ -55,8 +55,7 @@ def _step_completed(route: str) -> bool:
 
 
 def _drawer(active: str) -> None:
-    """Render de zijbalk met projectcontext, navigatie-items en feedbacklink."""
-    feedback = _feedback_dialog()
+    """Render de zijbalk met projectcontext, navigatie-items en de schakelaar voor foutmeldingen."""
 
     # value=True (i.p.v. None): voorkomt een JS-roundtrip om de vensterbreedte
     # te bepalen bij elke paginaload, die soms binnen 1s timet.
@@ -161,20 +160,24 @@ def _drawer(active: str) -> None:
                     btn.style("font-size: 12px; opacity: 0.55;")
                     wrapper.tooltip(reason)
 
-        # ── Feedback — gepind onderaan de zijbalk ───────────────────────────
-        ui.element("div").style("flex: 1;")  # duwt feedback naar beneden
+        # ── Foutmeldingen delen — gepind onderaan de zijbalk ────────────────
+        ui.element("div").style("flex: 1;")  # duwt de schakelaar naar beneden
         ui.separator().classes("mx-3 opacity-50")
-        with ui.element("div").classes("w-full px-2 pt-1 pb-3"):
-            (
-                ui.button(
-                    "Feedback geven",
-                    icon="chat_bubble_outline",
-                    on_click=feedback.open,
-                )
-                .props("flat align=left")
-                .classes("w-full justify-start")
-                .style("color: #9e9e9e; font-size: 13px;")
-            )
+        from gui.components.consent import consent_toggle
+
+        with ui.element("div").classes("w-full pt-2 pb-3"):
+            consent_toggle(active)
+
+
+def _feedback_button() -> None:
+    """Ronde ?-knop rechtsonder op elke pagina die het feedbackvenster opent."""
+    feedback = _feedback_dialog()
+    with ui.page_sticky(position="bottom-right", x_offset=20, y_offset=20):
+        (
+            ui.button(icon="question_mark", on_click=feedback.open)
+            .props("round unelevated color=accent")
+            .tooltip("Feedback geven")
+        )
 
 
 def _stepper(active: str) -> None:
@@ -318,6 +321,7 @@ def page_shell(active: str, title: str, *, show_stepper: bool = True) -> Iterato
             ).tooltip("Reset — terug naar start")
 
     _drawer(active)
+    _feedback_button()
 
     with ui.column().classes("w-full max-w-5xl mx-auto p-6 gap-4"):
         prev = nav.previous_route(active)
@@ -330,9 +334,10 @@ def page_shell(active: str, title: str, *, show_stepper: bool = True) -> Iterato
                 ).props("flat dense color=grey-7").classes("text-sm")
         if show_stepper:
             _stepper(active)
-        from gui.components.consent import maybe_show_consent_dialog
+        # Keuze over foutmeldingen overnemen in een project zonder keuze (#336).
+        from gui.components.consent import sync_active_project
 
-        maybe_show_consent_dialog(active)
+        sync_active_project()
         yield
         # "Volgende"-knop onderaan — alleen voor wizard-flow pagina's die hun
         # eigen navigatie niet regelen (/wizard heeft stepper, /config heeft een

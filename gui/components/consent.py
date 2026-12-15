@@ -1,18 +1,21 @@
 """Toestemming voor foutmeldingen naar GlitchTip (issue #336), in de GUI.
 
-De GUI vraagt het **direct bij de start**, op de eerste pagina die opent en
-nog vóór er een project gekozen is. De gebruiker moet ja of nee kiezen (de
-vraag is niet weg te klikken); zonder keuze wordt niets verstuurd.
+De GUI vraagt het **elke keer dat je de GUI in de browser opent** (nieuw
+tabblad of venster, ook incognito), op de eerste pagina (ook vóór er een
+project gekozen is). Wisselen tussen pagina's in hetzelfde tabblad vraagt het
+niet opnieuw. De gebruiker moet ja of nee
+kiezen; zonder keuze wordt niets verstuurd. Daarna zet je het aan of uit met de
+schakelaar linksonder in de zijbalk; de i-knop ernaast opent de uitleg opnieuw.
 
 Waar de keuze staat:
 
 * **GUI-breed** in ``app.storage.general`` (blijft bewaard over herstarts),
-  zodat de vraag niet bij elke start terugkomt.
+  als stand van de schakelaar en voor projecten zonder eigen keuze.
 * **Per project** in ``error_reporting.consent`` van ``configuration.json``,
   gedeeld met de CLI. Dit is de waarde die het verzenden bepaalt. Opent of
   draait de GUI een project zonder keuze, dan wordt de GUI-keuze daarheen
-  overgenomen (:func:`sync_project_consent`). Een project dat al een eigen
-  keuze heeft (bijv. via ``studentprognose --foutmeldingen``), houdt die.
+  overgenomen (:func:`sync_project_consent`). Een keuze via de vraag of de
+  schakelaar geldt ook voor het actieve project.
 
 Daarnaast :func:`report_gui_exception`, dat NiceGUI aanroept bij een
 onverwachte fout in de GUI zelf.
@@ -21,11 +24,13 @@ onverwachte fout in de GUI zelf.
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 
 from nicegui import app, ui
 
 from gui import theme
 from gui.state import STATE
+from studentprognose.error_reporting import read_consent
 
 #: Sleutel in ``app.storage.general`` voor de GUI-brede keuze.
 STORAGE_KEY = "error_reporting_consent"
@@ -43,11 +48,8 @@ NOT_SENT = [
     "de lijst met geïnstalleerde pakketten",
 ]
 WHY = (
-    "Als studentprognose vastloopt, horen we dat nu alleen als iemand het meldt. "
-    "Met je toestemming komt een technische foutmelding automatisch binnen bij "
-    "de GlitchTip-dienst van CEDA. Daarmee help je ons enorm: we zien fouten "
-    "die anders onopgemerkt blijven en kunnen ze sneller oplossen, ook voor "
-    "andere instellingen."
+    "Dan zien we fouten ook als niemand ze meldt, en lossen we ze sneller op. "
+    "Je data gaat nooit mee."
 )
 
 
@@ -66,9 +68,8 @@ def consent_explanation() -> None:
                         ui.icon(icon).style(f"color: {color}; font-size: 16px;")
                         ui.label(item).classes("text-xs").style(f"color: {theme.MUTED};")
     ui.label(
-        "Je keuze geldt voor de projecten die je in de GUI opent en nog geen keuze "
-        "hebben, en daarna ook voor de CLI in dat project. Je kunt hem altijd "
-        "wijzigen onder Configuratie → Geavanceerd → Foutmeldingen delen."
+        "Je kunt dit altijd wijzigen met de schakelaar Foutmeldingen delen "
+        "linksonder in de zijbalk; via de i-knop daarnaast open je deze uitleg weer."
     ).classes("text-xs mt-2").style(f"color: {theme.MUTED};")
 
 
@@ -111,47 +112,115 @@ def remember_choice(choice: bool) -> None:
     app.storage.general[STORAGE_KEY] = bool(choice)
 
 
-def should_ask(storage: dict) -> bool:
-    """True zolang de GUI nog geen keuze kent: dan vraagt elke pagina het."""
-    return gui_choice(storage) is None
+def current_choice(config_path: str | None, storage: dict) -> bool:
+    """De keuze die de schakelaar in de zijbalk toont.
+
+    Een eigen keuze van het actieve project gaat voor; anders de GUI-keuze.
+    Geen keuze = uit (er wordt dan ook niets verstuurd).
+    """
+    from studentprognose.error_reporting import read_consent
+
+    if config_path and os.path.isfile(config_path):
+        project = read_consent(config_path)
+        if project is not None:
+            return project
+    return gui_choice(storage) is True
 
 
-def maybe_show_consent_dialog(active: str) -> None:
-    """Vraag bij de start van de GUI om toestemming, als die nog onbekend is.
+def set_choice(config_path: str | None, choice: bool) -> bool:
+    """Zet de keuze vanuit de zijbalk: GUI-breed én in het actieve project.
 
-    De dialoog is niet weg te klikken: de gebruiker kiest ja of nee. Op
-    ``/config`` laadt de pagina na de keuze opnieuw, zodat de (automatisch
-    opslaande) editor de nieuwe waarde inleest i.p.v. hem te overschrijven.
+    Anders dan :func:`sync_project_consent` overschrijft dit een bestaande
+    projectkeuze: de gebruiker kiest hier expliciet.
+
+    Returns:
+        True als de keuze (ook) in het project is opgeslagen.
+    """
+    from studentprognose.error_reporting import save_consent
+
+    remember_choice(choice)
+    if not config_path or not os.path.isfile(config_path):
+        return False
+    try:
+        save_consent(config_path, choice)
+    except (OSError, ValueError):
+        return False
+    return True
+
+
+#: Sleutel in ``app.storage.tab``: is de vraag in dit browsertabblad getoond?
+#: Tab-opslag hoort bij één tabblad (sessionStorage): een nieuw tabblad, nieuw
+#: venster of incognitovenster begint leeg en krijgt de vraag dus opnieuw;
+#: wisselen tussen pagina's binnen hetzelfde tabblad niet.
+TAB_ASKED_KEY = "error_reporting_asked"
+
+
+def should_ask_in_tab(tab_storage: dict) -> bool:
+    """True als de vraag in dit browsertabblad nog niet getoond is."""
+    return not tab_storage.get(TAB_ASKED_KEY)
+
+
+def mark_asked_in_tab(tab_storage: dict) -> None:
+    """Onthoud dat de vraag in dit browsertabblad is getoond."""
+    tab_storage[TAB_ASKED_KEY] = True
+
+
+def open_consent_dialog(
+    active: str,
+    *,
+    at_start: bool,
+    on_choice: Callable[[bool], None] | None = None,
+) -> None:
+    """Toon de vraag over foutmeldingen, met uitleg en de knoppen ja/nee.
 
     Args:
-        active: Route van de huidige pagina.
+        active: Route van de huidige pagina (op ``/config`` herlaadt de pagina
+            na een keuze, zodat de automatisch opslaande editor de nieuwe
+            waarde inleest i.p.v. hem te overschrijven).
+        at_start: True bij de vraag bij het starten van de app: dan moet de
+            gebruiker kiezen. Via de i-knop is het venster gewoon te sluiten.
+        on_choice: Wordt na een keuze aangeroepen (bijv. om de schakelaar bij
+            te werken).
     """
-    if not should_ask(app.storage.general):
-        sync_active_project()
-        return
+    path = STATE.config_path if STATE.is_initialised else None
+    current = current_choice(path, app.storage.general)
+    known = gui_choice(app.storage.general) is not None or (
+        path is not None and read_consent(path) is not None
+    )
 
-    with ui.dialog().props("persistent") as dialog, ui.card().classes(
-        "w-[38rem] max-w-full"
-    ):
-        with ui.row().classes("items-center gap-2"):
+    dialog = ui.dialog()
+    if at_start:
+        dialog.props("persistent")
+    with dialog, ui.card().classes("w-[38rem] max-w-full"):
+        with ui.row().classes("w-full items-center gap-2 no-wrap"):
             ui.icon("bug_report").style(f"color: {theme.ACCENT}; font-size: 26px;")
             ui.label("Help ons studentprognose te verbeteren").classes(
                 "text-lg font-medium"
             )
-        ui.label("Mogen we technische foutmeldingen ontvangen als de tool vastloopt?").classes(
-            "text-sm font-medium"
-        )
+            if not at_start:
+                ui.space()
+                ui.button(icon="close", on_click=dialog.close).props(
+                    "flat round dense color=grey-7"
+                )
+        ui.label(
+            "Mogen we een technische foutmelding ontvangen als de tool vastloopt?"
+        ).classes("text-sm font-medium")
         consent_explanation()
+        if known:
+            ui.label(
+                f"Nu staat foutmeldingen delen {'aan' if current else 'uit'}."
+            ).classes("text-xs font-medium mt-1")
 
         def _choose(choice: bool) -> None:
-            remember_choice(choice)
-            sync_active_project()
+            set_choice(STATE.config_path if STATE.is_initialised else None, choice)
             dialog.close()
             ui.notify(
                 "Dank je! Foutmeldingen delen staat aan." if choice
-                else "Er worden geen foutmeldingen gedeeld.",
+                else "Foutmeldingen delen staat uit.",
                 type="positive" if choice else "info",
             )
+            if on_choice is not None:
+                on_choice(choice)
             if active == "/config":
                 ui.navigate.reload()
 
@@ -163,6 +232,66 @@ def maybe_show_consent_dialog(active: str) -> None:
                 "Ja, deel foutmeldingen", icon="check", on_click=lambda: _choose(True)
             ).props("unelevated color=accent")
     dialog.open()
+
+
+def consent_toggle(active: str) -> None:
+    """Schakelaar *Foutmeldingen delen* met i-knop, onderaan de zijbalk.
+
+    Op de eerste pagina in een nieuw browsertabblad opent hier ook de vraag
+    (:func:`open_consent_dialog`), zodat die bij elk openen van de GUI komt.
+
+    Args:
+        active: Route van de huidige pagina.
+    """
+    path = STATE.config_path if STATE.is_initialised else None
+    # Zet een keuze uit de dialoog de schakelaar om, dan mag die wijziging
+    # niet nóg eens als klik van de gebruiker worden verwerkt.
+    syncing = {"on": False}
+
+    with ui.row().classes("w-full items-center no-wrap gap-1 px-3"):
+        ui.icon("bug_report").style("color: #9e9e9e; font-size: 18px;")
+        switch = ui.switch(
+            "Foutmeldingen delen", value=current_choice(path, app.storage.general)
+        ).props("dense color=accent").classes("text-sm").style("color: #757575;")
+
+        def _set_switch(choice: bool) -> None:
+            syncing["on"] = True
+            switch.set_value(choice)
+            syncing["on"] = False
+
+        ui.button(
+            icon="info_outline",
+            on_click=lambda: open_consent_dialog(
+                active, at_start=False, on_choice=_set_switch
+            ),
+        ).props("flat round dense size=sm color=grey-7").tooltip(
+            "Wat wordt er gedeeld?"
+        )
+
+    def _on_change(e) -> None:
+        if syncing["on"]:
+            return
+        set_choice(STATE.config_path if STATE.is_initialised else None, bool(e.value))
+        ui.notify(
+            "Foutmeldingen delen staat aan. Dank je!" if e.value
+            else "Foutmeldingen delen staat uit.",
+            type="positive" if e.value else "info",
+        )
+        if active == "/config":
+            ui.navigate.reload()
+
+    switch.on_value_change(_on_change)
+
+    def _ask_once_per_tab() -> None:
+        # Hier is de browser verbonden, dus app.storage.tab is beschikbaar.
+        if should_ask_in_tab(app.storage.tab):
+            mark_asked_in_tab(app.storage.tab)
+            open_consent_dialog(active, at_start=True, on_choice=_set_switch)
+
+    # Via een timer: die gaat pas af als de browser verbonden is (tab-opslag
+    # bestaat pas dan, en een losse HTTP-aanvraag telt zo niet mee).
+    ui.timer(0.1, _ask_once_per_tab, once=True)
+
 
 
 def report_gui_exception(exc: BaseException) -> None:
