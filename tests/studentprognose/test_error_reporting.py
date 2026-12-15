@@ -52,6 +52,16 @@ def test_consent_defaults_to_none_in_bundled_config():
     assert er.consent_from_config(load_defaults()) is None
 
 
+def test_bundled_dsn_points_to_ceda_glitchtip():
+    from studentprognose.config import load_defaults
+
+    dsn = load_defaults()["error_reporting"]["dsn"]
+    endpoint = er.parse_dsn(dsn)
+    assert endpoint is not None
+    assert endpoint.store_url.startswith("https://glitchtip.")
+    assert endpoint.store_url.endswith(".sdp.surf.nl/api/1/store/")
+
+
 @pytest.mark.parametrize("value", [None, "ja", 1, "true"])
 def test_non_bool_consent_counts_as_not_given(value):
     assert er.consent_from_config({"error_reporting": {"consent": value}}) is None

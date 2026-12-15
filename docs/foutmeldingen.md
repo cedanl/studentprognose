@@ -40,4 +40,4 @@ studentprognose --foutmeldingen status   # huidige keuze tonen
 
 ## Ontvanger
 
-Het ontvangstadres (de DSN) staat in `error_reporting.dsn`. Standaard is dat de GlitchTip-dienst van CEDA op het SURF Developer Platform. Een instelling met een eigen GlitchTip- of Sentry-server kan daar haar eigen DSN invullen. Zie [Configuratie](configuratie.md#error_reporting-foutmeldingen-delen).
+Het ontvangstadres (de DSN) staat in `error_reporting.dsn`. Standaard is dat de GlitchTip-dienst van CEDA op het SURF Developer Platform (nu de testomgeving `glitchtip.playground.sdp.surf.nl`). De DSN is een sleutel waarmee je alleen meldingen kunt *insturen*; lezen kan er niet mee. Hij staat daarom, zoals gebruikelijk bij foutregistratie, gewoon in de standaardconfiguratie. Een instelling met een eigen GlitchTip- of Sentry-server kan daar haar eigen DSN invullen. Zie [Configuratie](configuratie.md#error_reporting-foutmeldingen-delen).
