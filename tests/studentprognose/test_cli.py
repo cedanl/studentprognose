@@ -297,3 +297,18 @@ class TestDefaultModelMessages:
 
         _print_model_choice(parse_args(["prog", "-d", "b"]))
         assert capsys.readouterr().out == ""
+
+
+def test_foutmeldingen_flag_default_none():
+    assert parse_args(["studentprognose"]).error_reporting is None
+
+
+@pytest.mark.parametrize("value", ["aan", "uit", "status"])
+def test_foutmeldingen_flag_values(value):
+    assert parse_args(["studentprognose", "--foutmeldingen", value]).error_reporting == value
+
+
+def test_foutmeldingen_flag_rejects_other_values():
+    with pytest.raises(SystemExit) as exc:
+        parse_args(["studentprognose", "--foutmeldingen", "misschien"])
+    assert exc.value.code == 2

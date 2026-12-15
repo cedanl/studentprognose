@@ -619,6 +619,7 @@ class _ConfigView:
         self._excl_section()
         self._validation_section()
         self._runtime_section()
+        self._error_reporting_section()
 
     def _programme_multiselect_section(
         self,
@@ -1408,6 +1409,35 @@ class _ConfigView:
                     self._mark_dirty()
 
                 cpu_inp.on_value_change(_on_cpu_change)
+
+    def _error_reporting_section(self) -> None:
+        """Schakelaar voor foutmeldingen naar GlitchTip (#336), standaard uit."""
+        from gui.components.consent import consent_explanation
+
+        block = self._config.setdefault("error_reporting", {})
+        consent = block.get("consent")
+        status = {True: "aan", False: "uit"}.get(consent, "nog niet gekozen")
+        with ui.expansion(
+            f"Foutmeldingen delen — {status}", icon="bug_report", value=consent is None
+        ).classes("w-full mb-3").style(
+            "background: white; border-radius: 10px; overflow: hidden; "
+            "border: 1px solid #e0e0e0; border-left: 4px solid #9e9e9e; "
+            "box-shadow: 0 1px 5px rgba(0,0,0,0.04);"
+        ) as expansion:
+            consent_explanation()
+            sw = ui.switch(
+                "Technische foutmeldingen (zonder data) delen met CEDA",
+                value=consent is True,
+            ).classes("mt-3")
+
+            def _on_change(e) -> None:
+                block["consent"] = bool(e.value)
+                expansion.props(
+                    f'label="Foutmeldingen delen — {"aan" if e.value else "uit"}"'
+                )
+                self._mark_dirty()
+
+            sw.on_value_change(_on_change)
 
     def _adv_switch(self, label, target, key, default, *, help=None) -> None:
         sw = ui.switch(label, value=target.get(key, default))

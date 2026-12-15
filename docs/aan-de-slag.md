@@ -102,10 +102,14 @@ Alle opties: `studentprognose --help`.
 | `--yes` | — | uit | Sla validatieprompts over (voor CI/CD) |
 | `--no-warnings` | — | uit | Onderdruk UserWarning-meldingen (historisch realisme, ontbrekende lag-fallback). Een met `--yes` overgeslagen hard stop (`[--yes]`) blijft altijd zichtbaar |
 | `--dashboard` | — | uit | Genereer interactieve dashboards (`data/output/visualisations/`) |
+| `--foutmeldingen` | `aan` / `uit` / `status` | nog niet gekozen (= uit) | Foutmeldingen delen met CEDA voor dit project: keuze opslaan of tonen, daarna stopt de tool. Zie [Foutmeldingen delen](foutmeldingen.md) |
 | `--tune-target` | `regressor` / `sarima` / `both` | `regressor` | Welke trap `tune` afstemt |
 | `--ci test N` | getal | — | Testmodus: beperkt tot N opleidingen |
 
 Weekbereiken mogen: `-w 8:12` = `-w 8 9 10 11 12`.
+
+!!! info "Eenmalige vraag over foutmeldingen"
+    Bij `studentprognose init` of de eerste run in een project vraagt de tool of je technische foutmeldingen (zonder data) met CEDA wilt delen. Een leeg antwoord is nee. Met `--yes` of zonder terminal (scripts, taakplanner) wordt niets gevraagd en niets verstuurd. Zie [Foutmeldingen delen](foutmeldingen.md).
 
 !!! note "Eerstejaars als focus"
     De tool draait standaard op `-sy f` (eerstejaars). Volume (`-sy v`) is een vervolgstap — gebruik die pas als je eerstejaarsvoorspelling op orde is.

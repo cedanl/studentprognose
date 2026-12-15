@@ -270,8 +270,18 @@ naar de voorspelde instroom loopt.
 
 Linksonder in de zijbalk staat **Feedback geven**. Na het typen van je feedback
 opent **"Open in mail"** je eigen mailprogramma met een kant-en-klaar bericht aan
-`ceda@surf.nl`; de mail verstuur je daar zelf. De GUI verstuurt niets op de
-achtergrond.
+`ceda@surf.nl`; de mail verstuur je daar zelf.
+
+## Foutmeldingen delen
+
+Open je een project waarvoor nog geen keuze is gemaakt, dan vraagt de GUI één keer
+of je technische foutmeldingen (zonder data) met CEDA wilt delen. De vraag laat zien
+wat er wel en niet wordt verstuurd. Sluit je de vraag zonder te kiezen, dan wordt er
+niets verstuurd en volgt de vraag in een volgende sessie opnieuw.
+
+Je wijzigt de keuze onder **Configuratie → Geavanceerd → Foutmeldingen delen**. De
+keuze geldt per project en is dezelfde als in de CLI. Zonder toestemming verstuurt
+de GUI niets op de achtergrond. Zie [Foutmeldingen delen](foutmeldingen.md).
 
 ## Verhouding tot de CLI
 

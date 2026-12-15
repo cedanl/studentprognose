@@ -116,6 +116,10 @@ def main() -> None:
     NiceGUI's script-mode triggeren en botsen met ``@ui.page``.
     """
     app.add_static_files(ASSETS_URL, ASSETS_DIR)
+    # Onverwachte GUI-fouten naar GlitchTip, alleen met toestemming (#336).
+    from gui.components.consent import report_gui_exception
+
+    app.on_exception(report_gui_exception)
     _register_pages()
     ui.run(
         title="Studentprognose",

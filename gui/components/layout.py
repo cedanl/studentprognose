@@ -330,6 +330,9 @@ def page_shell(active: str, title: str, *, show_stepper: bool = True) -> Iterato
                 ).props("flat dense color=grey-7").classes("text-sm")
         if show_stepper:
             _stepper(active)
+        from gui.components.consent import maybe_show_consent_dialog
+
+        maybe_show_consent_dialog(active)
         yield
         # "Volgende"-knop onderaan — alleen voor wizard-flow pagina's die hun
         # eigen navigatie niet regelen (/wizard heeft stepper, /config heeft een

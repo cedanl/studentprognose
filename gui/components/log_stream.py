@@ -8,6 +8,7 @@ via :func:`gui.errors.humanize_error`.
 from __future__ import annotations
 
 import asyncio
+import os
 from collections.abc import Callable
 
 from nicegui import ui
@@ -15,6 +16,7 @@ from nicegui import ui
 from gui import theme
 from gui.errors import humanize_error
 from gui.process import locate_cli
+from studentprognose.error_reporting import COMPONENT_ENV
 
 #: Status → (label, kleur, icoon).
 _STATUS = {
@@ -136,6 +138,9 @@ class ProcessPanel:
                 stdin=asyncio.subprocess.DEVNULL,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.STDOUT,
+                # Een eventuele foutmelding (alleen met toestemming, #336)
+                # krijgt zo het onderdeel "gui" i.p.v. "cli".
+                env={**os.environ, COMPONENT_ENV: "gui"},
             )
         except OSError as exc:
             self._set_status("failed")

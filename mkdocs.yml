@@ -96,6 +96,7 @@ nav:
     - Draaien & CLI: aan-de-slag.md
     - Grafische interface: gui.md
     - Output lezen: output-begrijpen.md
+    - Foutmeldingen delen: foutmeldingen.md
   - Configuratie:
     - Basis: configuratie.md
     - Referentie: configuratie-referentie.md
