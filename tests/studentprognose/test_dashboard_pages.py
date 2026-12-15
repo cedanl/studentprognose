@@ -947,3 +947,37 @@ def test_template_shows_names_via_pname():
     assert "const NAMES = DATA.names || {};" in html
     assert "${esc(r.p)}</td>" not in html
     assert '<strong>${esc(r.p)}</strong>' not in html
+
+
+# ── Markering in "Fout per opleiding" (#338) ─────────────────────────
+
+
+@pytest.mark.parametrize(
+    "option, data_fn",
+    [
+        (
+            DataOption.BOTH_DATASETS,
+            lambda o: o.assign(
+                SARIMA_individual=o["SARIMA_cumulative"],
+                Weighted_ensemble_prediction=o["SARIMA_cumulative"],
+            ),
+        ),
+        (DataOption.CWF, lambda o: _cwf_output()),
+    ],
+)
+def test_units_click_highlights_same_croho_on_every_page(
+    tmp_path, output, studentcount, option, data_fn
+):
+    """Elke performancepagina markeert bij een klik alle jaren van dezelfde opleiding.
+
+    De klik moet op de CROHO-code werken (laatste customdata-veld), niet op de
+    weergavenaam: die koppeling werkte niet zodra er opleidingsnamen bekend waren.
+    """
+    _builder(tmp_path, data_fn(output), studentcount, option=option).build_and_save()
+    pages = sorted((tmp_path / "data/output/visualisations").rglob("dashboard.html"))
+    assert len(pages) >= 2
+    for path in pages:
+        page = path.read_text("utf-8")
+        assert "state.unitHighlight = state.unitHighlight === code ? null : code" in page, path
+        assert "const code = pt.customdata[5]" in page, path
+        assert "byCode[pt.customdata[0]]" not in page, path

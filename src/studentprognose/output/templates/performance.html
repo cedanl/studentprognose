@@ -474,7 +474,8 @@ code.plain { background: none; padding: 0; }
   const CONFIG = { responsive: true, displayModeBar: false };
 
   // ── Opbouw van de pagina ─────────────────────────────────────────
-  const state = { year: "alle", model: null, programme: null, origin: ALL };
+  // unitHighlight: CROHO-code waarvan de stippen in "Fout per opleiding" gemarkeerd zijn.
+  const state = { year: "alle", model: null, programme: null, origin: ALL, unitHighlight: null };
   // Afgeleid van de gekozen herkomstweergave; zie setView().
   let hasPerf = false, tableModels = [], hasTable = false;
   const hasTrend = !!PAGE.trend && TREND.programmes.length > 0;
@@ -576,7 +577,7 @@ code.plain { background: none; padding: 0; }
       : "WAPE per grootteklasse (werkelijke instroom). Kleine opleidingen hebben vaak een hogere relatieve fout: één student meer of minder telt daar zwaar.";
     document.getElementById("units-lede").textContent =
       `Elke stip is een opleiding in één collegejaar${isOrigin() ? ` (alleen herkomst ${state.origin})` : ""}. Boven de nullijn is overschat, eronder onderschat.` +
-      (hasTrend ? " Klik op een stip om het verloop van die opleiding hieronder te bekijken." : "");
+      " Klik op een stip om dezelfde opleiding in de andere jaren te markeren; klik nogmaals om de markering te wissen.";
     if (hasTable) renderTrustHelp();
     if (hasTrend) refreshProgrammeList();
   }
@@ -770,17 +771,38 @@ code.plain { background: none; padding: 0; }
     const exams = [...new Set(units.map(u => u.e))].sort();
     const symbols = ["circle", "diamond", "square", "triangle-up"];
     const color = modelColor(m, t);
+    // Markering: alle opleiding-jaren met dezelfde CROHO-code blijven vol zichtbaar, de rest wordt gedimd.
+    // Valt de gemarkeerde opleiding buiten de huidige selectie (jaar, model of herkomst), dan vervalt de markering.
+    if (state.unitHighlight != null && !units.some(u => u.p === state.unitHighlight)) state.unitHighlight = null;
+    const hl = state.unitHighlight;
+    const isHl = u => hl != null && u.p === hl;
+    const own = units.filter(isHl);
     const traces = exams.map((e, i) => {
       const us = units.filter(u => u.e === e);
-      return {
+      // selectedpoints dimt via Plotly zelf, zodat de legenda zijn normale stijl houdt.
+      const hlStyle = hl == null ? {} : {
+        selectedpoints: us.flatMap((u, j) => (isHl(u) ? [j] : [])),
+        selected: { marker: { opacity: 1, size: 12 } },
+        unselected: { marker: { opacity: 0.12 } },
+      };
+      return Object.assign({
         type: "scatter", mode: "markers", name: e,
         x: us.map(u => u.a), y: us.map(u => (u.m[m] - u.a) / u.a),
         marker: { color, size: 8, symbol: symbols[i % symbols.length], opacity: 0.75, line: { color: t.surface, width: 1 } },
-        customdata: us.map(u => [pname(u.p), u.y, num.format(u.m[m]), num.format(u.a), fmtSigned((u.m[m] - u.a) / u.a)]),
+        customdata: us.map(u => [pname(u.p), u.y, num.format(u.m[m]), num.format(u.a), fmtSigned((u.m[m] - u.a) / u.a), u.p]),
         hovertemplate: "<b>%{customdata[0]}</b> · %{customdata[1]}<br>Voorspeld %{customdata[2]} · werkelijk %{customdata[3]}" +
           "<br>Fout %{customdata[4]}<extra>" + esc(e) + "</extra>",
-      };
+      }, hlStyle);
     });
+    if (hl != null) {
+      // Donkere ring om de gemarkeerde stippen; staat niet in de legenda en laat klikken door.
+      traces.push({
+        type: "scatter", mode: "markers", showlegend: false, hoverinfo: "skip",
+        x: own.map(u => u.a), y: own.map(u => (u.m[m] - u.a) / u.a),
+        marker: { size: 13, color: "rgba(0,0,0,0)", symbol: own.map(u => symbols[exams.indexOf(u.e) % symbols.length]),
+          line: { color: t.text, width: 1.5 } },
+      });
+    }
     const ys = units.map(u => (u.m[m] - u.a) / u.a);
     const lim = Math.min(Math.max(0.3, ...ys.map(Math.abs)) * 1.05, 2);
     const layout = baseLayout(t, { height: 460, hovermode: "closest" });
@@ -797,15 +819,24 @@ code.plain { background: none; padding: 0; }
     layout.annotations = [{ xref: "paper", x: 1, xanchor: "right", y: META.within, yanchor: "bottom",
       text: `± ${pct0.format(META.within)}`, showarrow: false, font: { color: t.muted, size: 11 } }];
     const clipped = ys.filter(y => y > lim || y < -Math.min(lim, 1.05)).length;
-    document.getElementById("units-note").textContent = clipped
-      ? `${num.format(clipped)} van ${num.format(units.length)} opleiding-jaren hebben een fout boven ${pct0.format(lim)} en vallen buiten beeld.`
-      : "";
+    const notes = [];
+    if (hl != null) {
+      notes.push(`Gemarkeerd: ${pname(hl)} (${num.format(own.length)} ${own.length === 1 ? "opleiding-jaar" : "opleiding-jaren"}). ` +
+        "Klik nogmaals op een gemarkeerde stip om de markering te wissen.");
+    }
+    if (clipped) {
+      notes.push(`${num.format(clipped)} van ${num.format(units.length)} opleiding-jaren hebben een fout boven ${pct0.format(lim)} en vallen buiten beeld.`);
+    }
+    document.getElementById("units-note").textContent = notes.join(" ");
     const el = document.getElementById("chart-units");
     Plotly.react(el, traces, layout, CONFIG);
-    if (!el._clickBound && hasTrend) {
+    if (!el._clickBound) {
       el.on("plotly_click", ev => {
         const pt = ev.points && ev.points[0];
-        if (pt && byCode[pt.customdata[0]]) { selectProgramme(pt.customdata[0]); document.getElementById("trend-card").scrollIntoView({ behavior: "smooth" }); }
+        if (!pt || !pt.customdata) return;
+        const code = pt.customdata[5];
+        state.unitHighlight = state.unitHighlight === code ? null : code;
+        renderUnits(tokens());
       });
       el._clickBound = true;
     }

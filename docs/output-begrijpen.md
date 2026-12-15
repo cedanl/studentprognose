@@ -243,7 +243,7 @@ De modelpagina's (CWF, cumulatief en individueel) beantwoorden dezelfde vraag: *
 2. **Fout naar opleidingsgrootte**: de WAPE per grootteklasse (< 25, 25–49, 50–99, 100–249 en ≥ 250 eerstejaars), naast de andere modellen van die modus en de naïeve voorspelling, met het aantal opleidingen (n) per klasse.
 3. **Fout naar examentype**: dezelfde vergelijking voor bachelor en master.
 4. **Fout naar herkomst**: de WAPE per herkomstgroep (NL, EER, niet-EER), zie [hieronder](#herkomstfilter-en-fout-naar-herkomst).
-5. **Fout per opleiding**: elke stip is een opleiding in één jaar. Klik op een stip om het verloop van die opleiding te openen.
+5. **Fout per opleiding**: elke stip is een opleiding in één jaar. Klik op een stip om dezelfde opleiding (zelfde CROHO-code) in alle andere jaren te markeren; de overige stippen worden gedimd. Zo zie je of een opleiding structureel over- of onderschat wordt, of dat de fout per jaar wisselt. Klik nogmaals op een gemarkeerde stip om de markering te wissen. Het verloop van één opleiding open je via het zoekveld bij *Verloop per opleiding*.
 6. **Prestatie per opleiding**: een tabel met per opleiding de historische fout, de vergelijking met naïef, de bias, de prognose met een marge en een **betrouwbaarheidslabel** (zie hieronder). Je kunt zoeken, sorteren en filteren op betrouwbaarheid, en de tabel downloaden als CSV (puntkomma-gescheiden, opent direct in Excel).
 7. **Verloop per opleiding**: de aanmeldingen per week voor alle jaren en de voorspelde en werkelijke instroom. Met het zoekveld kies je een opleiding. Onder de grafiek staat hoe het model het voor deze opleiding in eerdere jaren deed.
 
