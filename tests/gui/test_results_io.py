@@ -203,3 +203,26 @@ def test_audit_diff_labels_programmes_with_names():
                          "Run_date": ["2024-01-08"]})
     diff = results_io.audit_diff(pd.concat([run1, run2], ignore_index=True))
     assert diff["shifts"][0]["opleiding"].startswith("B Security Studies (59320)")
+
+
+def test_zip_output_dir_contains_outputs_and_dashboards(tmp_path):
+    """Gehost (#350): alle uitvoer in één zip om te downloaden."""
+    import io
+    import zipfile
+
+    from gui.results_io import zip_output_dir
+
+    out = tmp_path / "data" / "output"
+    (out / "visualisations" / "cwf").mkdir(parents=True)
+    (out / "output_first-years_cwf.xlsx").write_bytes(b"xlsx")
+    (out / "visualisations" / "cwf" / "dashboard.html").write_text("<html>")
+    (tmp_path / "geheim.txt").write_text("niet meenemen")
+    (out / "link").symlink_to(tmp_path / "geheim.txt")
+
+    with zipfile.ZipFile(io.BytesIO(zip_output_dir(str(out)))) as zf:
+        assert sorted(zf.namelist()) == [
+            "output_first-years_cwf.xlsx",
+            "visualisations/cwf/dashboard.html",
+        ]
+    with zipfile.ZipFile(io.BytesIO(zip_output_dir(str(tmp_path / "weg")))) as zf:
+        assert zf.namelist() == []

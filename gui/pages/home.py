@@ -15,7 +15,7 @@ from collections.abc import Callable
 
 from nicegui import ui
 
-from gui import demodata, filtering_io, nav, theme
+from gui import demodata, filtering_io, hosting, nav, theme
 from gui.components.layout import page_shell
 from gui.components.log_stream import ProcessPanel
 from gui.components.progress_card import ProgressCard
@@ -978,7 +978,12 @@ class _HomeView:
 
     async def _run_demo(self) -> None:
         """Voer init → demodata → pipeline automatisch uit in een tijdelijke map."""
-        project_dir = tempfile.mkdtemp(prefix="sp-demo-")
+        if hosting.is_hosted():
+            # Gehost (#350): in de eigen opslagplek, zodat de demo als gewoon
+            # project terug te vinden is en onder de bewaartermijn valt.
+            project_dir = hosting.new_project_dir(STATE.root, create=True)
+        else:
+            project_dir = tempfile.mkdtemp(prefix="sp-demo-")
         STATE.project_dir = project_dir
         self._step_n = 0
 
@@ -998,7 +1003,11 @@ class _HomeView:
                         ui.label("Demo wordt uitgevoerd").classes(
                             "text-lg font-semibold"
                         )
-                        ui.label(project_dir).classes("text-xs font-mono opacity-50")
+                        ui.label(
+                            os.path.basename(project_dir)
+                            if hosting.is_hosted()
+                            else project_dir
+                        ).classes("text-xs font-mono opacity-50")
 
                 ui.separator().classes("my-1")
 
@@ -1037,14 +1046,35 @@ class _HomeView:
                 return
 
             self._step("Voorspelling draaien (CWF-model)…")
+            # Gehost (#350): bij drukte wacht de run in de rij; laat dat zien,
+            # want de log met de status staat standaard ingeklapt.
+            with self._steps:
+                queue_label = ui.label("").classes("text-sm ml-9").style(
+                    f"color:{theme.WARNING}"
+                )
+            queue_label.set_visibility(False)
+
+            def _on_queue(position: int) -> None:
+                queue_label.set_text(
+                    f"Het is druk: je staat in de wachtrij op plek {position}. "
+                    "De demo start vanzelf; laat deze pagina open."
+                )
+                queue_label.set_visibility(True)
+
+            def _on_line(line: str) -> None:
+                queue_label.set_visibility(False)
+                self._pipeline_progress.on_line(line)
+
             self._pipeline_progress.start()
             rc = await panel.run(
                 # --dashboard: de interactieve dashboards horen bij de eerste
                 # indruk en zijn via Resultaten direct te openen (#322).
                 ["-d", "cwf", "-w", _DEMO_WEEK, "-y", _DEMO_YEAR, "--yes", "--dashboard"],
                 cwd=project_dir,
-                on_line=self._pipeline_progress.on_line,
+                on_line=_on_line,
+                on_queue=_on_queue,
             )
+            queue_label.set_visibility(False)
             self._pipeline_progress.complete(success=rc == 0, stopped=panel.stopped)
         except Exception as exc:  # noqa: BLE001
             self._demo_failed("De demo kon niet worden voltooid.", f"Details: {exc}")
@@ -1126,14 +1156,9 @@ class _HomeView:
             timer = ui.timer(0.2, _tick)
 
         def _work() -> None:
-            with tempfile.TemporaryDirectory() as tmp:
-                zip_path = os.path.join(tmp, "demo-data.zip")
-                demodata.download_file(
-                    demodata.DEMO_URL,
-                    zip_path,
-                    progress_cb=lambda f: holder.__setitem__("value", f),
-                )
-                demodata.extract_zip(zip_path, dest)
+            demodata.obtain_demo_data(
+                dest, progress_cb=lambda f: holder.__setitem__("value", f)
+            )
 
         try:
             await asyncio.to_thread(_work)

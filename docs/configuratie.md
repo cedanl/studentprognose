@@ -51,7 +51,7 @@ Het bestand heeft de onderstaande secties. De kolom **Pas je aan?** geeft aan ho
 | `telbestand_filename_patterns` | Zelden | Herkent telbestanden aan hun bestandsnaam; alleen nodig bij afwijkende naamgeving. |
 | `cumulative_input` | Zelden | Zet ruwe telbestanden om; staat standaard op het Studielink SQL-formaat. |
 | `validation` | Zelden | Overschrijft validatiedrempels; alleen wat afwijkt van de standaard. |
-| `runtime` | Zelden | Uitvoerparameters zoals het aantal CPU-cores. |
+| `runtime` | Zelden | Uitvoerparameters zoals het aantal CPU-cores. Op een gedeelde server begrens je dat ook met de omgevingsvariabele `STUDENTPROGNOSE_MAX_CPU` (zie [referentie](configuratie-referentie.md#cpu_count)). |
 | `model_config` | Zelden | Modelparameters (statusmapping, trainingsjaren, modelkeuze) en de parameters van het CWF-model (`cwf_params`, zie [hieronder](#model_configcwf_params-het-cwf-model)). |
 | `excluded_data_points` | Zelden | Sluit bekende probleemjaren uit de trainingsdata; standaard leeg. |
 | `ensemble_weights` | Zelden | Weegt het individuele en cumulatieve model in het ensemble. |

@@ -21,7 +21,7 @@ from contextlib import contextmanager
 
 from nicegui import ui
 
-from gui import nav, theme
+from gui import hosting, nav, theme
 from gui.state import STATE
 from gui.theme import QUASAR_COLORS
 
@@ -66,7 +66,8 @@ def _drawer(active: str) -> None:
         # altijd weet in welke werkmap de pipeline draait.
         if STATE.is_initialised:
             project_name = os.path.basename(STATE.project_dir or "")
-            path = STATE.project_dir or ""
+            # Gehost (#350): geen serverpaden tonen, alleen de projectnaam.
+            path = "" if hosting.is_hosted() else (STATE.project_dir or "")
             short_path = ("…" + path[-28:]) if len(path) > 30 else path
             with ui.element("div").classes("mx-3 mt-3 mb-1 px-3 py-2 rounded-lg").style(
                 f"background:{theme.ACCENT}12; border-left:3px solid {theme.ACCENT}"
@@ -284,6 +285,65 @@ def _feedback_dialog() -> ui.dialog:
     return dialog
 
 
+def _account_menu() -> None:
+    """Gehost (#350): wie is ingelogd, eigen data verwijderen en uitloggen."""
+    from gui.auth import current_user
+
+    username = current_user() or ""
+    with ui.button(icon="account_circle").props("flat dense round color=white").tooltip(
+        username
+    ):
+        with ui.menu():
+            with ui.column().classes("px-4 py-2 gap-0"):
+                ui.label("Ingelogd als").classes("text-xs opacity-60")
+                ui.label(username).classes("text-sm font-medium")
+            ui.separator()
+            ui.menu_item("Mijn data verwijderen", on_click=_confirm_delete_data)
+            if hosting.get_config().auth == "password":
+                ui.menu_item(
+                    "Uitloggen", on_click=lambda: ui.navigate.to("/logout")
+                )
+
+
+def _confirm_delete_data() -> None:
+    """Vraag bevestiging en verwijder daarna alle data van deze gebruiker."""
+    from gui.auth import current_user
+    from gui.run_queue import get_queue
+    from gui.state import REGISTRY
+
+    username = current_user()
+    if username is None:
+        ui.navigate.reload()
+        return
+
+    def _delete() -> None:
+        if get_queue().is_busy(username):
+            ui.notify(
+                "Je hebt nog een run die draait of wacht. Stop die eerst.",
+                type="warning",
+            )
+            return
+        hosting.delete_user_data(username)
+        REGISTRY.forget(username)
+        dialog.close()
+        ui.notify("Al je data is verwijderd.", type="positive")
+        ui.navigate.to("/")
+
+    with ui.dialog() as dialog, ui.card().classes("w-[30rem] max-w-full"):
+        ui.label("Al je data verwijderen?").classes("text-lg font-medium")
+        ui.label(
+            "Dit verwijdert al je projecten op de server: geüploade bestanden, "
+            "configuratie, uitkomsten en dashboards, en je instellingen. Dit kan "
+            "niet ongedaan worden gemaakt."
+        ).classes("text-sm")
+        with ui.row().classes("w-full justify-end gap-2 mt-2"):
+            ui.button("Annuleren", on_click=dialog.close).props("flat")
+            ui.button("Verwijderen", icon="delete_forever", on_click=_delete).props(
+                "unelevated color=negative"
+            )
+    dialog.open()
+
+
 @contextmanager
 def page_shell(active: str, title: str, *, show_stepper: bool = True) -> Iterator[None]:
     """Render de header + zijbalk (+ optioneel stepper) en yield de content.
@@ -319,6 +379,8 @@ def page_shell(active: str, title: str, *, show_stepper: bool = True) -> Iterato
             ui.button("Reset", icon="restart_alt", on_click=_reset).props(
                 "flat dense color=white"
             ).tooltip("Reset — terug naar start")
+            if hosting.is_hosted():
+                _account_menu()
 
     _drawer(active)
     _feedback_button()

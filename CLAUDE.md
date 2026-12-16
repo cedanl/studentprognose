@@ -54,7 +54,10 @@ src/studentprognose/
 gui/                     # Optionele NiceGUI-webapp (schil rond de CLI)
 ├── app.py               # Entry point + routing (`python -m gui`)
 ├── theme.py             # Design-tokens (kleuren/statussen)
-├── state.py             # Gedeelde sessiestate (actief project)
+├── state.py             # Sessiestate (actief project), per gebruiker in hostmodus
+├── hosting.py           # Hostmodus (#350): instellingen, gebruikers, opslag per gebruiker
+├── auth.py              # Hostmodus: inloggen en toegangscontrole
+├── run_queue.py         # Hostmodus: wachtrij met maximum aantal runs tegelijk
 ├── pages/               # Paginamodules (home, wizard, config, run, output, benchmark)
 └── components/          # Herbruikbaar (layout, bestandskiezer, log-streaming)
 
@@ -82,6 +85,9 @@ uv run studentprognose --help
 
 # Grafische interface (optioneel, NiceGUI) — draait op http://localhost:8080
 uv run --extra gui python -m gui
+
+# Gehoste GUI end-to-end (twee gebruikers, wachtrij; duurt ±2 min, internet nodig)
+uv run --extra gui python scripts/test_gui_hosted.py
 
 # Tests
 uv run pytest

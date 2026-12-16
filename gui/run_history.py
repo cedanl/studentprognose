@@ -41,16 +41,22 @@ class RunEntry:
         return f"{dag} {maand} {jaar}, {tijd} — {n} bestand{s}"
 
 
-def find_historical_runs(exclude_dir: str | None = None) -> list[RunEntry]:
+def find_historical_runs(
+    exclude_dir: str | None = None, root: str | None = None
+) -> list[RunEntry]:
     """Zoek tmp-runs met outputbestanden, nieuwste eerst.
 
     Args:
         exclude_dir: Projectmap die overgeslagen wordt (de actieve run).
+        root: Map om te doorzoeken. Standaard ``tmp/`` in de repo; in de
+            gehoste versie (#350) de projectmap van de gebruiker, zodat je
+            alleen je eigen eerdere runs ziet.
 
     Returns:
         Lijst van :class:`RunEntry`, gesorteerd op timestamp aflopend.
     """
-    if not os.path.isdir(_TMP_ROOT):
+    scan_root = _TMP_ROOT if root is None else root
+    if not os.path.isdir(scan_root):
         return []
 
     from gui import results_io  # lokale import vermijdt circulaire dependencies
@@ -58,8 +64,8 @@ def find_historical_runs(exclude_dir: str | None = None) -> list[RunEntry]:
     exclude_real = os.path.realpath(exclude_dir) if exclude_dir else None
     entries: list[RunEntry] = []
 
-    for name in os.listdir(_TMP_ROOT):
-        full = os.path.join(_TMP_ROOT, name)
+    for name in os.listdir(scan_root):
+        full = os.path.join(scan_root, name)
         if not os.path.isdir(full):
             continue
         if exclude_real and os.path.realpath(full) == exclude_real:

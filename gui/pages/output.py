@@ -13,7 +13,7 @@ import os
 import plotly.graph_objects as go
 from nicegui import ui
 
-from gui import nav, results_io, run_history
+from gui import hosting, nav, results_io, run_history
 from gui.components.layout import page_shell
 from gui.components.states import empty_state, error_banner, section_title
 from gui.state import STATE
@@ -51,9 +51,11 @@ class _RunHistoryView:
         if STATE.is_initialised and STATE.output_dir:
             current_files = results_io.find_output_files(STATE.output_dir)
 
-        # Historische runs uit tmp/
+        # Historische runs uit tmp/ (lokaal) of de eigen projectmap (gehost)
+        # Gehost (#350): alleen eigen runs, uit de eigen opslagplek.
         history = run_history.find_historical_runs(
-            exclude_dir=STATE.project_dir if STATE.is_initialised else None
+            exclude_dir=STATE.project_dir if STATE.is_initialised else None,
+            root=STATE.root,
         )
 
         # Bouw opties: {output_dir: label}
@@ -169,6 +171,10 @@ class _ResultsView:
         self._body = ui.column().classes("w-full")
         self._render_body()
 
+    def _display_path(self) -> str:
+        """Pad om te tonen: gehost alleen de bestandsnaam (geen serverpaden)."""
+        return os.path.basename(self._path) if hosting.is_hosted() else self._path
+
     def _render_body(self) -> None:
         self._body.clear()
         with self._body:
@@ -179,7 +185,7 @@ class _ResultsView:
                 # crashen; toon wat er mis is en laat de rest bruikbaar (#322).
                 error_banner(
                     "Het resultaatbestand kon niet worden gelezen.",
-                    f"Bestand: {self._path}. Details: {exc}",
+                    f"Bestand: {self._display_path()}. Details: {exc}",
                 )
                 return
 
@@ -190,6 +196,8 @@ class _ResultsView:
             with ui.row().classes("items-center gap-2"):
                 self._render_audit_button()
                 self._render_share_button()
+                if hosting.is_hosted():
+                    self._render_download_button()
 
     def _render_dashboards(self) -> None:
         """Knoppen naar de interactieve dashboards van deze run (#322)."""
@@ -464,6 +472,27 @@ class _ResultsView:
         dialog.open()
 
     # --- Audittrail-diff ------------------------------------------------------
+
+    def _render_download_button(self) -> None:
+        """Gehost (#350): de uitkomsten staan op de server, dus downloaden."""
+        ui.button(
+            "Download uitkomsten",
+            icon="download",
+            on_click=self._download_outputs,
+        ).props("outline").tooltip(
+            "Alle uitvoer van deze run als zip: Excel-bestanden en dashboards"
+        )
+
+    def _download_outputs(self) -> None:
+        output_dir = os.path.dirname(self._path)
+        root = STATE.root
+        if root is None or not hosting.is_within(output_dir, root):
+            ui.notify("Deze uitvoer hoort niet bij jouw projecten.", type="negative")
+            return
+        project = os.path.basename(os.path.dirname(os.path.dirname(output_dir)))
+        ui.download.content(
+            results_io.zip_output_dir(output_dir), f"{project}-uitkomsten.zip"
+        )
 
     def _render_audit_button(self) -> None:
         ui.button(
