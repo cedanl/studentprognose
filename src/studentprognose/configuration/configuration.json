@@ -244,7 +244,6 @@
         }
     },
     "error_reporting": {
-        "consent": null,
-        "dsn": "https://5ca2297b842a48bba103f3f9e7f94bad@glitchtip.playground.sdp.surf.nl/1"
+        "consent": null
     }
 }

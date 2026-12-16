@@ -45,6 +45,13 @@ from datetime import datetime, timezone
 #: Sleutel van het blok in ``configuration.json``.
 CONFIG_KEY = "error_reporting"
 
+#: Ontvangstadres (DSN) van het studentprognose-project in de GlitchTip-dienst
+#: van CEDA. Staat bewust in de code en niet in ``configuration.json``: dan
+#: kopieert ``studentprognose init`` hem niet naar elk project, en bereikt een
+#: nieuw adres (bijv. van de playground naar productie) met de volgende release
+#: alle projecten. Met een DSN kun je alleen meldingen insturen, niet lezen.
+DSN = "https://5ca2297b842a48bba103f3f9e7f94bad@glitchtip.playground.sdp.surf.nl/1"
+
 #: Omgevingsvariabele waarmee de GUI aangeeft dat de CLI als subprocess van
 #: de GUI draait, zodat een melding het juiste onderdeel krijgt.
 COMPONENT_ENV = "STUDENTPROGNOSE_COMPONENT"
@@ -70,9 +77,13 @@ fouten ook als niemand ze meldt, en kunnen we ze sneller oplossen.
 Wat wordt verstuurd:  het type fout, een opgeschoonde foutmelding, de
                       plek in de code, de versie van studentprognose,
                       het onderdeel (CLI of GUI) en het besturingssysteem.
-Wat níet:             je data, bestandsinhoud, studentgegevens,
-                      persoonsgegevens, bestandspaden, gebruikers- of
-                      computernaam, of je geïnstalleerde pakketten.
+Wat níet:             je data, bestandsinhoud, studentgegevens of
+                      andere persoonsgegevens uit je data, bestands-
+                      paden, gebruikers- of computernaam, je IP-adres
+                      of je geïnstalleerde pakketten.
+
+Je IP-adres staat niet in de melding. De server ziet het wel bij het
+verbinden, zoals bij elke internetverbinding.
 
 Je keuze geldt voor dit project (CLI en GUI) en staat in
 configuration/configuration.json. Later aanpassen:
@@ -155,33 +166,6 @@ def save_consent(config_path: str, consent: bool) -> None:
     with open(config_path, "w", encoding="utf-8") as f:
         json.dump(config, f, ensure_ascii=False, indent=4)
         f.write("\n")
-
-
-def resolve_dsn(config_path: str | None) -> str | None:
-    """Bepaal het ontvangstadres (DSN): projectconfig, anders package-default.
-
-    Args:
-        config_path: Pad naar het projectbestand, of ``None``.
-
-    Returns:
-        De DSN als niet-lege string, of ``None``.
-    """
-    candidates = []
-    if config_path:
-        candidates.append(_read_json(config_path))
-    try:
-        from studentprognose.config import load_defaults
-
-        candidates.append(load_defaults())
-    except Exception:  # pragma: no cover - defaults horen altijd te laden
-        pass
-    for cfg in candidates:
-        block = cfg.get(CONFIG_KEY) if isinstance(cfg, dict) else None
-        if isinstance(block, dict):
-            dsn = block.get("dsn")
-            if isinstance(dsn, str) and dsn.strip():
-                return dsn.strip()
-    return None
 
 
 # ─── Vragen om toestemming (CLI) ───────────────────────────────────────────
@@ -407,7 +391,10 @@ def build_event(exc: BaseException, *, component: str) -> dict:
             "runtime": {"name": "Python", "version": platform.python_version()},
         },
         "exception": {"values": values},
-        # Expliciet leeg: geen hostnaam, gebruiker, IP of modules.
+        # Expliciet leeg: geen hostnaam, gebruiker, IP-adres of modules. Let
+        # op: GlitchTip vult ``user.ip_address`` zelf in vanuit de verbinding,
+        # wat de client ook stuurt. Dat voorkom je alleen aan de serverkant
+        # (zie docs/foutmeldingen.md, "IP-adres").
         "server_name": "",
         "user": {},
         "modules": {},
@@ -521,6 +508,7 @@ def report_exception(
     *,
     config_path: str | None,
     component: str | None = None,
+    dsn: str | None = None,
     transport: Transport | None = None,
     timeout: float = SEND_TIMEOUT,
 ) -> bool:
@@ -532,6 +520,7 @@ def report_exception(
         exc: De opgetreden fout.
         config_path: Pad naar het projectbestand met de toestemming.
         component: Onderdeel; standaard uit :data:`COMPONENT_ENV`, anders ``"cli"``.
+        dsn: Ontvangstadres; ``None`` = :data:`DSN` (testbaar).
         transport: Verzendfunctie (testbaar).
         timeout: Maximale wachttijd in seconden.
 
@@ -541,7 +530,7 @@ def report_exception(
     try:
         if not config_path or read_consent(config_path) is not True:
             return False
-        dsn = resolve_dsn(config_path)
+        dsn = DSN if dsn is None else dsn
         if not dsn:
             return False
         component = component or os.environ.get(COMPONENT_ENV) or "cli"
@@ -562,7 +551,6 @@ def status_text(config_path: str) -> str:
     label = {True: "aan", False: "uit", None: "nog niet gekozen (er wordt niets verstuurd)"}[
         consent
     ]
-    dsn = resolve_dsn(config_path)
-    endpoint = parse_dsn(dsn)
+    endpoint = parse_dsn(DSN)
     target = urllib.parse.urlsplit(endpoint.store_url).hostname if endpoint else "geen (niets ingesteld)"
     return f"Foutmeldingen delen: {label}\nOntvanger: {target}\nConfiguratie: {config_path}"

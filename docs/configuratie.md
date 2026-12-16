@@ -185,16 +185,16 @@ Of studentprognose bij een crash een technische foutmelding (zonder data) naar C
 ```json
 {
     "error_reporting": {
-        "consent": null,
-        "dsn": ""
+        "consent": null
     }
 }
 ```
 
 | Sleutel | Waarde | Betekenis |
 |---|---|---|
-| `consent` | `null` / `true` / `false` | `null` = nog niet gekozen: de CLI vraagt het één keer in een terminal, de GUI bij het openen van het project. `true` = delen, `false` = niet delen. Alleen `true` verstuurt iets. |
-| `dsn` | tekst | Ontvangstadres van de GlitchTip- of Sentry-server, in de vorm `https://<sleutel>@<host>/<project-id>`. Leeg in je projectbestand = de standaardwaarde uit het pakket. Een eigen server kan hier haar eigen DSN invullen. |
+| `consent` | `null` / `true` / `false` | `null` = nog niet gekozen: de CLI vraagt het één keer in een terminal, de GUI zolang er nog geen keuze is. `true` = delen, `false` = niet delen. Alleen `true` verstuurt iets. |
+
+Het ontvangstadres (de DSN) is geen instelling: het staat in de code van studentprognose. Een ander adres komt dus met een nieuwe versie van het pakket, voor alle projecten tegelijk.
 
 Je hoeft dit bestand niet met de hand aan te passen: `studentprognose --foutmeldingen aan|uit` en de schakelaar in de GUI doen het voor je. Voor geautomatiseerde runs zonder terminal zet je `"consent": true` of `false` vooraf zelf in het bestand. Wat er precies wel en niet wordt verstuurd, staat op [Foutmeldingen delen](foutmeldingen.md).
 

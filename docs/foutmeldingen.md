@@ -10,11 +10,13 @@ Studentprognose draait lokaal, op je eigen machine. Loopt de tool vast, dan wete
 | Een opgeschoonde foutmelding: waarden tussen aanhalingstekens, getallen, paden en e-mailadressen zijn vervangen door `<waarde>`, `<getal>`, `<pad>` en `<e-mail>` | Studentgegevens of andere persoonsgegevens |
 | De plek in de code: bestand binnen het pakket (bijv. `studentprognose/data/loader.py`), functie en regelnummer | Volledige bestandspaden, je gebruikersnaam of computernaam |
 | De versie van studentprognose en van Python | Waarden van variabelen op het moment van de fout |
-| Het onderdeel (`cli` of `gui`) en het besturingssysteem (bijv. `Linux`) | De lijst met geïnstalleerde pakketten |
+| Het onderdeel (`cli` of `gui`) en het besturingssysteem (bijv. `Linux`) | Je IP-adres en de lijst met geïnstalleerde pakketten |
 
 Een melding gaat alleen uit bij een **onverwachte fout** (een crash met een traceback). Een gewone, verwachte stop, zoals een validatiefout in je inputdata of een ontbrekend bestand dat de tool zelf netjes meldt, wordt niet verstuurd.
 
-Zoals bij elke verbinding met internet ziet de ontvangende server het IP-adres van waaruit de melding komt. Dat adres staat niet in de melding zelf.
+## IP-adres
+
+Studentprognose zet je IP-adres niet in de melding. De ontvangende server ziet het wel bij het verbinden, zoals bij elke internetverbinding. GlitchTip voegt dat adres standaard zelf aan een melding toe. Of het daar wordt bewaard, hangt dus af van de instellingen van de GlitchTip-server, niet van studentprognose.
 
 ## Toestemming geven of intrekken
 
@@ -28,7 +30,7 @@ studentprognose --foutmeldingen uit      # toestemming intrekken
 studentprognose --foutmeldingen status   # huidige keuze tonen
 ```
 
-**In de grafische interface** verschijnt de vraag elke keer dat je de GUI in je browser opent (nieuw tabblad of venster, ook incognito), nog vóór je een project kiest. Je antwoord geldt voor het actieve project en wordt overgenomen in elk project dat je opent of aanmaakt en nog geen keuze heeft. Daarna zet je het aan of uit met de schakelaar **Foutmeldingen delen** linksonder in de zijbalk; de **i**-knop ernaast opent de uitleg opnieuw. Die geldt voor het actieve project en voor projecten die je daarna opent zonder eigen keuze.
+**In de grafische interface** verschijnt de vraag zolang je nog geen keuze hebt gemaakt, nog vóór je een project kiest. Na ja of nee komt hij niet meer terug. Je antwoord geldt voor het actieve project en wordt overgenomen in elk project dat je opent of aanmaakt en nog geen keuze heeft. Daarna zet je het aan of uit met de schakelaar **Foutmeldingen delen** linksonder in de zijbalk; de **i**-knop ernaast opent de uitleg opnieuw. Die geldt voor het actieve project en voor projecten die je daarna opent zonder eigen keuze.
 
 **Geautomatiseerde runs** (cron, taakplanner, notebooks, CI, of een run met `--yes`) vragen nooit iets en versturen nooit iets, tenzij `"consent": true` vooraf in de configuratie staat.
 
@@ -40,4 +42,4 @@ studentprognose --foutmeldingen status   # huidige keuze tonen
 
 ## Ontvanger
 
-Het ontvangstadres (de DSN) staat in `error_reporting.dsn`. Standaard is dat de GlitchTip-dienst van CEDA op het SURF Developer Platform (nu de testomgeving `glitchtip.playground.sdp.surf.nl`). De DSN is een sleutel waarmee je alleen meldingen kunt *insturen*; lezen kan er niet mee. Hij staat daarom, zoals gebruikelijk bij foutregistratie, gewoon in de standaardconfiguratie. Een instelling met een eigen GlitchTip- of Sentry-server kan daar haar eigen DSN invullen. Zie [Configuratie](configuratie.md#error_reporting-foutmeldingen-delen).
+Meldingen gaan naar de GlitchTip-dienst van CEDA op het SURF Developer Platform (nu de testomgeving `glitchtip.playground.sdp.surf.nl`). Het ontvangstadres (de DSN) staat in de code van studentprognose, niet in je configuratie. Verandert het adres, dan komt dat met een nieuwe versie, voor alle projecten tegelijk. De DSN is een sleutel waarmee je alleen meldingen kunt *insturen*; lezen kan er niet mee. Daarom mag hij, zoals gebruikelijk bij foutregistratie, openbaar zijn.

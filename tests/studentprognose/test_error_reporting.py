@@ -14,11 +14,19 @@ from studentprognose import error_reporting as er
 from studentprognose.main import _report_crash, main
 
 DSN = "https://abc123@glitchtip.example.org/7"
+#: De echte DSN uit de code, vastgelegd vóór de fixture hem vervangt.
+REAL_DSN = er.DSN
 
 
-def _write_config(tmp_path, consent=None, dsn=DSN, extra=None):
+@pytest.fixture(autouse=True)
+def _test_dsn(monkeypatch):
+    """Nooit naar de echte GlitchTip: alle tests gebruiken een test-DSN."""
+    monkeypatch.setattr(er, "DSN", DSN)
+
+
+def _write_config(tmp_path, consent=None, extra=None):
     path = tmp_path / "configuration.json"
-    cfg = {"runtime": {"cpu_count": None}, "error_reporting": {"consent": consent, "dsn": dsn}}
+    cfg = {"runtime": {"cpu_count": None}, "error_reporting": {"consent": consent}}
     if extra:
         cfg.update(extra)
     path.write_text(json.dumps(cfg), encoding="utf-8")
@@ -53,13 +61,24 @@ def test_consent_defaults_to_none_in_bundled_config():
 
 
 def test_bundled_dsn_points_to_ceda_glitchtip():
-    from studentprognose.config import load_defaults
-
-    dsn = load_defaults()["error_reporting"]["dsn"]
-    endpoint = er.parse_dsn(dsn)
+    endpoint = er.parse_dsn(REAL_DSN)
     assert endpoint is not None
     assert endpoint.store_url.startswith("https://glitchtip.")
     assert endpoint.store_url.endswith(".sdp.surf.nl/api/1/store/")
+
+
+def test_dsn_not_in_bundled_config():
+    # Anders kopieert `init` hem naar elk project en bereikt een nieuw adres
+    # bestaande projecten nooit.
+    from studentprognose.config import load_defaults
+
+    assert "dsn" not in load_defaults()["error_reporting"]
+
+
+def test_event_contains_no_ip_address():
+    event = er.build_event(_crash_on_sample_file("geheim"), component="cli")
+    assert "ip_address" not in json.dumps(event)
+    assert event["user"] == {}
 
 
 @pytest.mark.parametrize("value", [None, "ja", 1, "true"])
@@ -71,7 +90,7 @@ def test_save_consent_changes_only_that_key(tmp_path):
     path = _write_config(tmp_path, extra={"numerus_fixus": {"123": 50}})
     er.save_consent(path, True)
     saved = json.loads(open(path, encoding="utf-8").read())
-    assert saved["error_reporting"] == {"consent": True, "dsn": DSN}
+    assert saved["error_reporting"] == {"consent": True}
     assert saved["numerus_fixus"] == {"123": 50}
     er.save_consent(path, False)
     assert er.read_consent(path) is False
@@ -177,8 +196,8 @@ def test_nothing_sent_without_project_config(tmp_path):
 
 
 def test_nothing_sent_without_dsn(tmp_path, monkeypatch):
-    monkeypatch.setattr("studentprognose.config.load_defaults", lambda: {})
-    path = _write_config(tmp_path, consent=True, dsn="")
+    monkeypatch.setattr(er, "DSN", "")
+    path = _write_config(tmp_path, consent=True)
     rec = _Recorder()
     assert er.report_exception(ValueError("x"), config_path=path, transport=rec) is False
     assert rec.calls == []
@@ -294,9 +313,12 @@ def test_failing_transport_is_swallowed(tmp_path):
 
 
 def test_real_http_to_closed_port_is_fast(tmp_path):
-    path = _write_config(tmp_path, consent=True, dsn="http://k@127.0.0.1:9/1")
+    path = _write_config(tmp_path, consent=True)
     start = time.monotonic()
-    assert er.report_exception(ValueError("x"), config_path=path) is False
+    assert (
+        er.report_exception(ValueError("x"), config_path=path, dsn="http://k@127.0.0.1:9/1")
+        is False
+    )
     assert time.monotonic() - start < 2.5
 
 

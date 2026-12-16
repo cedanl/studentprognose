@@ -274,10 +274,11 @@ opent **"Open in mail"** je eigen mailprogramma met een kant-en-klaar bericht aa
 
 ## Foutmeldingen delen
 
-Elke keer dat je de GUI in je browser opent (nieuw tabblad of venster, ook
-incognito), vraagt een venster, nog vóór je een project kiest, of je technische foutmeldingen (zonder data) met CEDA wilt delen. Het venster
-laat zien wat er wel en niet wordt verstuurd, en je kiest ja of nee. Wisselen
-tussen pagina's in hetzelfde tabblad vraagt het niet opnieuw.
+De eerste keer dat je de GUI in je browser opent, vraagt een venster, nog vóór
+je een project kiest, of je technische foutmeldingen (zonder data) met CEDA wilt
+delen. Het venster laat zien wat er wel en niet wordt verstuurd, en je kiest ja
+of nee. Na je keuze komt de vraag niet meer terug, ook niet na "nee" of in een
+nieuw tabblad.
 
 De keuze wordt overgenomen in elk project dat je in de GUI opent, aanmaakt of
 draait en dat zelf nog geen keuze heeft. Een project met een eigen keuze (bijv. via

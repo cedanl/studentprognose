@@ -17,16 +17,21 @@ def _config(tmp_path, value):
 # ─── Vraag bij de start ────────────────────────────────────────────────────
 
 
-def test_asks_in_new_tab():
-    # Nieuw tabblad/venster/incognito: lege tab-opslag. Ook met een eerdere
-    # keuze komt de vraag dan opnieuw.
-    assert consent.should_ask_in_tab({}) is True
+def test_asks_without_choice():
+    assert consent.should_ask_in_tab({}, {}) is True
+
+
+@pytest.mark.parametrize("choice", [True, False])
+def test_does_not_ask_again_after_choice(choice):
+    # Ook na "nee" niet opnieuw vragen, ook niet in een nieuw tabblad:
+    # wijzigen kan met de schakelaar.
+    assert consent.should_ask_in_tab({consent.STORAGE_KEY: choice}, {}) is False
 
 
 def test_asks_only_once_per_tab():
     tab = {}
     consent.mark_asked_in_tab(tab)
-    assert consent.should_ask_in_tab(tab) is False
+    assert consent.should_ask_in_tab({}, tab) is False
 
 
 @pytest.mark.parametrize("value", [None, "ja", 1])

@@ -282,7 +282,7 @@ def _ask_error_reporting_consent(cfg: PipelineConfig) -> None:
     already_chosen = error_reporting.read_consent(cfg.configuration_path)
     consent = error_reporting.maybe_ask_consent(cfg.configuration_path, yes=cfg.yes)
     # Net gekozen? Dan heeft maybe_ask_consent de keuze al bevestigd.
-    if already_chosen and consent and error_reporting.resolve_dsn(cfg.configuration_path):
+    if already_chosen and consent and error_reporting.DSN:
         print(
             "Foutmeldingen delen: aan (zonder data). "
             "Uitzetten: studentprognose --foutmeldingen uit"

@@ -1,11 +1,11 @@
 """Toestemming voor foutmeldingen naar GlitchTip (issue #336), in de GUI.
 
-De GUI vraagt het **elke keer dat je de GUI in de browser opent** (nieuw
-tabblad of venster, ook incognito), op de eerste pagina (ook vóór er een
-project gekozen is). Wisselen tussen pagina's in hetzelfde tabblad vraagt het
-niet opnieuw. De gebruiker moet ja of nee
-kiezen; zonder keuze wordt niets verstuurd. Daarna zet je het aan of uit met de
-schakelaar linksonder in de zijbalk; de i-knop ernaast opent de uitleg opnieuw.
+De GUI vraagt het **zolang er nog geen keuze is gemaakt**, op de eerste
+pagina die je in de browser opent (ook vóór er een project gekozen is). De
+gebruiker moet ja of nee kiezen; zonder keuze wordt niets verstuurd. Na een
+keuze komt de vraag niet meer terug, ook niet na een "nee": daarna zet je het
+aan of uit met de schakelaar linksonder in de zijbalk, en de i-knop ernaast
+opent de uitleg opnieuw.
 
 Waar de keuze staat:
 
@@ -43,10 +43,14 @@ SENT = [
 ]
 NOT_SENT = [
     "je data of de inhoud van je bestanden",
-    "studentgegevens of andere persoonsgegevens",
+    "studentgegevens of andere persoonsgegevens uit je data",
     "bestandspaden, gebruikers- of computernaam",
-    "de lijst met geïnstalleerde pakketten",
+    "je IP-adres en de lijst met geïnstalleerde pakketten",
 ]
+IP_NOTE = (
+    "Je IP-adres staat niet in de melding. De server ziet het wel bij het "
+    "verbinden, zoals bij elke internetverbinding."
+)
 WHY = (
     "Dan zien we fouten ook als niemand ze meldt, en lossen we ze sneller op. "
     "Je data gaat nooit mee."
@@ -67,6 +71,7 @@ def consent_explanation() -> None:
                     with ui.row().classes("items-start gap-1.5 no-wrap"):
                         ui.icon(icon).style(f"color: {color}; font-size: 16px;")
                         ui.label(item).classes("text-xs").style(f"color: {theme.MUTED};")
+    ui.label(IP_NOTE).classes("text-xs mt-2").style(f"color: {theme.MUTED};")
     ui.label(
         "Je kunt dit altijd wijzigen met de schakelaar Foutmeldingen delen "
         "linksonder in de zijbalk; via de i-knop daarnaast open je deze uitleg weer."
@@ -149,15 +154,22 @@ def set_choice(config_path: str | None, choice: bool) -> bool:
 
 
 #: Sleutel in ``app.storage.tab``: is de vraag in dit browsertabblad getoond?
-#: Tab-opslag hoort bij één tabblad (sessionStorage): een nieuw tabblad, nieuw
-#: venster of incognitovenster begint leeg en krijgt de vraag dus opnieuw;
-#: wisselen tussen pagina's binnen hetzelfde tabblad niet.
+#: Voorkomt dat de vraag binnen één tabblad bij elke pagina opnieuw opent.
 TAB_ASKED_KEY = "error_reporting_asked"
 
 
-def should_ask_in_tab(tab_storage: dict) -> bool:
-    """True als de vraag in dit browsertabblad nog niet getoond is."""
-    return not tab_storage.get(TAB_ASKED_KEY)
+def should_ask_in_tab(storage: dict, tab_storage: dict) -> bool:
+    """True als de vraag bij het openen getoond moet worden.
+
+    Alleen zolang er nog geen GUI-brede keuze is: na ja of nee komt de vraag
+    niet meer terug (wijzigen kan met de schakelaar). Binnen één tabblad
+    hooguit één keer.
+
+    Args:
+        storage: ``app.storage.general`` (of een testdict).
+        tab_storage: ``app.storage.tab`` (of een testdict).
+    """
+    return gui_choice(storage) is None and not tab_storage.get(TAB_ASKED_KEY)
 
 
 def mark_asked_in_tab(tab_storage: dict) -> None:
@@ -237,8 +249,8 @@ def open_consent_dialog(
 def consent_toggle(active: str) -> None:
     """Schakelaar *Foutmeldingen delen* met i-knop, onderaan de zijbalk.
 
-    Op de eerste pagina in een nieuw browsertabblad opent hier ook de vraag
-    (:func:`open_consent_dialog`), zodat die bij elk openen van de GUI komt.
+    Zolang er nog geen keuze is, opent hier ook de vraag
+    (:func:`open_consent_dialog`), op de eerste pagina die je opent.
 
     Args:
         active: Route van de huidige pagina.
@@ -284,14 +296,13 @@ def consent_toggle(active: str) -> None:
 
     def _ask_once_per_tab() -> None:
         # Hier is de browser verbonden, dus app.storage.tab is beschikbaar.
-        if should_ask_in_tab(app.storage.tab):
+        if should_ask_in_tab(app.storage.general, app.storage.tab):
             mark_asked_in_tab(app.storage.tab)
             open_consent_dialog(active, at_start=True, on_choice=_set_switch)
 
     # Via een timer: die gaat pas af als de browser verbonden is (tab-opslag
     # bestaat pas dan, en een losse HTTP-aanvraag telt zo niet mee).
     ui.timer(0.1, _ask_once_per_tab, once=True)
-
 
 
 def report_gui_exception(exc: BaseException) -> None:
