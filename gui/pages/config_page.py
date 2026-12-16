@@ -14,7 +14,7 @@ import os
 
 from nicegui import ui
 
-from gui import config_io, filtering_io, nav, theme
+from gui import config_io, filtering_io, hosting, nav, theme
 from gui.components.layout import page_shell
 from gui.components.states import empty_state, error_banner, section_title
 from gui.data_upload import scan_data_year_bounds, selectable_exclusion_years
@@ -818,6 +818,9 @@ class _ConfigView:
         path = self._config.get("paths", {}).get("path_programme_names", "") or ""
         if path and not os.path.isabs(path):
             path = os.path.join(project, path)
+        # Gehost (#350): nooit een bestand buiten het eigen project lezen.
+        if path and STATE.root is not None and not hosting.is_within(path, project):
+            return ""
         return path
 
     def _filtering_section(self) -> None:

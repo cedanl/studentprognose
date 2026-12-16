@@ -418,3 +418,30 @@ def resolve_dashboard(output_dir: str, rel_path: str) -> str | None:
     if not full.startswith(vis + os.sep) or not full.endswith(".html"):
         return None
     return full if os.path.isfile(full) else None
+
+
+def zip_output_dir(output_dir: str) -> bytes:
+    """Pak alle uitvoer van een project in één zip (voor downloaden).
+
+    In de gehoste versie (#350) staan de uitkomsten op de server; zo neemt de
+    gebruiker ze mee: de Excel-bestanden en de dashboards (``visualisations/``).
+
+    Args:
+        output_dir: ``<project>/data/output``.
+
+    Returns:
+        De zip als bytes; leeg zip-archief als de map niet bestaat.
+    """
+    import io
+    import zipfile
+
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as zf:
+        if os.path.isdir(output_dir):
+            for dirpath, _dirnames, filenames in os.walk(output_dir):
+                for name in sorted(filenames):
+                    full = os.path.join(dirpath, name)
+                    if os.path.islink(full):
+                        continue
+                    zf.write(full, os.path.relpath(full, output_dir))
+    return buffer.getvalue()

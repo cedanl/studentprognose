@@ -13,12 +13,11 @@ import asyncio
 import datetime
 import json
 import os
-import tempfile
 from collections.abc import Callable
 
 from nicegui import ui
 
-from gui import demodata, nav, theme
+from gui import demodata, hosting, nav, theme
 from gui.components.file_picker import DirectoryPicker
 from gui.components.layout import page_shell
 from gui.components.log_stream import ProcessPanel
@@ -757,6 +756,13 @@ class _UploadZone:
                     on_upload=self._handle_upload,
                     multiple=multiple,
                     auto_upload=True,
+                    # Gehost (#350) een maximale bestandsgrootte; lokaal geen.
+                    max_file_size=hosting.get_config().max_upload_bytes,
+                    on_rejected=lambda: ui.notify(
+                        "Bestand te groot: maximaal "
+                        f"{hosting.get_config().max_upload_mb} MB.",
+                        type="negative",
+                    ),
                 )
                 .props(f"flat color=grey-3 text-color=grey-9 accept='{accept}'")
                 .classes("w-full sp-upload")
@@ -1268,8 +1274,12 @@ class _WizardView:
         # dan niet meer (alleen via Reset), maar modus kiezen en bestanden
         # uploaden blijft gewoon mogelijk — we starten direct bij die stap.
         self._locked_folder = locked_folder
+        self._hosted_root: str | None = STATE.root if hosting.is_hosted() else None
         if locked_folder and STATE.project_dir:
             self._project_dir = STATE.project_dir
+        elif self._hosted_root is not None:
+            # Gehost (#350): altijd in de eigen opslagplek van de gebruiker.
+            self._project_dir = hosting.new_project_dir(self._hosted_root)
         else:
             stamp = datetime.datetime.now().strftime("%Y%m%d%H%M%S")
             # Default buiten de studentprognose-projectmap: in de home-map van de
@@ -1282,7 +1292,13 @@ class _WizardView:
         from gui.pages.run import stored_wizard_mode
 
         self._mode: str = STATE.wizard_mode or stored_wizard_mode() or DEFAULT_MODE
-        self._picker = DirectoryPicker(on_select=self._on_dir_selected)
+        # De serverbestandskiezer bestaat alleen lokaal: gehost zou hij de
+        # mappen van de server tonen in plaats van die van de gebruiker.
+        self._picker = (
+            None
+            if self._hosted_root is not None
+            else DirectoryPicker(on_select=self._on_dir_selected)
+        )
         self._build()
 
     def _build(self) -> None:
@@ -1302,7 +1318,8 @@ class _WizardView:
     def _render_locked_header(self) -> None:
         """Toon de vergrendelde projectkaart: de map ligt vast, alleen Reset wijzigt hem."""
         project_name = os.path.basename(self._project_dir or "")
-        path = self._project_dir or ""
+        # Gehost: geen serverpaden tonen, alleen de projectnaam.
+        path = "" if self._hosted_root is not None else (self._project_dir or "")
         with ui.card().classes("w-full gap-3 mb-3").style(
             "border-radius: 14px; border: 1px solid #ececec; box-shadow: none;"
         ):
@@ -1330,6 +1347,9 @@ class _WizardView:
     # ── Stap 1: map kiezen ──────────────────────────────────────────────────
 
     def _build_step1(self) -> None:
+        if self._hosted_root is not None:
+            self._build_step1_hosted()
+            return
         with ui.step("Projectmap kiezen"):
             ui.label(
                 "Kies de map waarin het project wordt aangemaakt. "
@@ -1348,6 +1368,47 @@ class _WizardView:
                 ).props("outline")
             with ui.stepper_navigation():
                 ui.button("Volgende", on_click=self._goto_create)
+
+    #: Waarde in de projectkeuze (gehost) voor "maak een nieuw project".
+    _NEW_PROJECT = "__nieuw__"
+
+    def _build_step1_hosted(self) -> None:
+        """Stap 1 in de gehoste versie: nieuw project of een eigen bestaand project."""
+        assert self._hosted_root is not None
+        options = {
+            self._NEW_PROJECT: f"Nieuw project ({os.path.basename(self._project_dir)})"
+        }
+        for path in hosting.list_projects(self._hosted_root):
+            stamp = datetime.datetime.fromtimestamp(os.path.getmtime(path))
+            options[path] = f"{os.path.basename(path)} — gewijzigd {stamp:%d-%m-%Y %H:%M}"
+        with ui.step("Project kiezen"):
+            ui.label(
+                "Je project komt in je eigen opslagplek op de server; alleen jij "
+                "kunt erbij. Kies een nieuw project, of ga verder met een eerder "
+                "project van jezelf."
+            ).classes("text-sm opacity-70")
+            self._project_select = (
+                ui.select(options, value=self._NEW_PROJECT, label="Project")
+                .props("outlined dense")
+                .classes("w-full")
+            )
+            ui.label(
+                "Projecten die je een tijd niet gebruikt, worden na "
+                f"{hosting.get_config().retention_days} dagen automatisch verwijderd."
+            ).classes("text-xs opacity-50")
+            with ui.stepper_navigation():
+                ui.button("Volgende", on_click=self._goto_create)
+
+    def _chosen_project_dir(self) -> str:
+        """De projectmap uit stap 1 (lokaal: het invoerveld; gehost: de keuzelijst)."""
+        if self._hosted_root is None:
+            return os.path.abspath(self._path_input.value.strip())
+        choice = self._project_select.value
+        if choice == self._NEW_PROJECT or not isinstance(choice, str):
+            return hosting.new_project_dir(self._hosted_root)
+        if not hosting.is_within(choice, self._hosted_root):
+            raise PermissionError("Deze projectmap ligt buiten je eigen opslagplek.")
+        return choice
 
     # ── Stap 2: aanmaken ────────────────────────────────────────────────────
 
@@ -1746,8 +1807,12 @@ class _WizardView:
     # ── Stap-overgangen ─────────────────────────────────────────────────────
 
     def _goto_create(self) -> None:
-        self._project_dir = os.path.abspath(self._path_input.value.strip())
-        self._confirm_path.set_text(self._project_dir)
+        self._project_dir = self._chosen_project_dir()
+        self._confirm_path.set_text(
+            os.path.basename(self._project_dir)
+            if self._hosted_root is not None
+            else self._project_dir
+        )
 
         self._conflict_slot.clear()
         if os.path.isfile(
@@ -1832,14 +1897,9 @@ class _WizardView:
         )
 
         def _work() -> None:
-            with tempfile.TemporaryDirectory() as tmp:
-                zip_path = os.path.join(tmp, "demo-data.zip")
-                demodata.download_file(
-                    demodata.DEMO_URL,
-                    zip_path,
-                    progress_cb=lambda f: holder.__setitem__("value", f),
-                )
-                demodata.extract_zip(zip_path, dest)
+            demodata.obtain_demo_data(
+                dest, progress_cb=lambda f: holder.__setitem__("value", f)
+            )
 
         try:
             await asyncio.to_thread(_work)

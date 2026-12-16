@@ -1,12 +1,15 @@
 # Grafische interface
 
 Naast de opdrachtregel (CLI) heeft studentprognose een optionele **grafische
-interface**: een lokale webapp waarmee je een project opzet, de configuratie
+interface**: een webapp waarmee je een project opzet, de configuratie
 instelt en voorspellingen draait zonder de terminal te hoeven gebruiken.
 
 De GUI is een *schil* rond de CLI. Ze bevat geen eigen modellogica: elke actie
 bouwt hetzelfde `studentprognose`-commando dat je ook zelf zou typen en voert dat
 uit. Alles wat in de GUI kan, kan dus ook op de opdrachtregel — en omgekeerd.
+
+Je draait de interface lokaal op je eigen computer, of je gebruikt een
+[gehoste versie](#gehoste-versie-webapp) in de browser.
 
 <figure class="app-preview">
   <div class="app-preview__chrome">
@@ -257,11 +260,190 @@ De pagina **Methodologie** (via de startpagina) beschrijft alle vier de sporen e
 toont ze in het stroomdiagram; het CWF-model staat daar als eigen band die direct
 naar de voorspelde instroom loopt.
 
+## Gehoste versie (webapp)
+
+De interface kan ook op een server draaien, bijvoorbeeld op het SDP. Je opent
+hem dan gewoon in je browser, zonder iets te installeren. Dat is handig voor
+een workshop of als je geen Python-omgeving hebt. Het is dezelfde app als de
+lokale versie; alleen een paar dingen werken anders.
+
+### Zo kom je erbij
+
+Je krijgt een webadres van de organisatie die de server beheert. Open het en
+je ziet direct de startpagina: **je hoeft niet in te loggen**. Je browser
+krijgt bij het eerste bezoek automatisch een eigen werkruimte.
+
+Die werkruimte hoort bij **deze browser op deze computer**. Kom je later
+terug in dezelfde browser, dan staat je project er nog (tot de bewaartermijn
+van standaard 7 dagen na je laatste bezoek). Wis je je cookies,
+gebruik je een privévenster of een andere browser, dan begin je met een lege
+werkruimte. Je oude project kun je dan niet meer openen; het wordt na de
+bewaartermijn opgeruimd.
+
+Rechtsboven staat een rond persoonsicoon. Daar lees je hoe je werkruimte
+werkt en kun je **al je data verwijderen**.
+
+!!! note "Met inloggen"
+    De beheerder kan inloggen aanzetten (zie [Beheer](#beheer-van-de-gehoste-versie)).
+    Je krijgt dan een gebruikersnaam en wachtwoord, en je projecten horen bij
+    je account in plaats van bij je browser: je vindt ze terug op elke
+    computer. Zonder inloggen kom je dan nergens bij, ook niet bij de
+    dashboards of het uploaden. In het persoonsmenu staat dan ook
+    **Uitloggen**. Een sessie blijft standaard twaalf uur geldig.
+
+### Wat er met je data gebeurt
+
+- **Alleen jij ziet je projecten.** Iedere werkruimte heeft een eigen
+  opslagplek op de server. Andere gebruikers zien je project, configuratie en
+  resultaten niet, ook niet als ze op hetzelfde moment werken. De sleutel van
+  je werkruimte staat in een cookie die de server heeft ondertekend; die kan
+  niemand namaken om bij jouw werkruimte te komen.
+- **Bestanden komen alleen binnen via uploaden.** De knop *Bladeren* uit de
+  lokale versie bestaat hier niet: die zou de mappen van de server tonen, niet
+  die van jouw computer. In stap 1 kies je een **nieuw project** of ga je verder
+  met een **eerder project van jezelf**.
+- **Een upload heeft een maximale grootte** (standaard 100 MB per bestand).
+- **Projecten worden automatisch opgeruimd.** Een project dat je een tijd niet
+  hebt gebruikt (standaard 7 dagen), verwijdert de server, inclusief uploads,
+  uitkomsten en dashboards. Wat je wilt bewaren, download je op de pagina
+  **Resultaten** met **Download uitkomsten**: een zip met de Excel-bestanden en
+  de dashboards. Met *Mijn data verwijderen* wis je alles meteen zelf.
+- **Foutmeldingen delen** kies je per werkruimte: jouw keuze geldt niet voor
+  anderen.
+
+!!! warning "Gebruik geen echte studentgegevens"
+    Upload in de gehoste versie alleen de demodata of je eigen synthetische
+    data, tenzij de beheerder uitdrukkelijk heeft gemeld dat echte gegevens
+    mogen. Voor echte studentgegevens zijn eerst een privacytoets (DPIA) en een
+    verwerkersafspraak met de instelling nodig.
+
+### Wachten op je beurt
+
+Een voorspelling vraagt veel rekenkracht. Daarom draait de server maar een
+beperkt aantal runs tegelijk. Starten er meer mensen tegelijk een run, dan zie
+je **In de wachtrij — plek N**. Je run start vanzelf zodra er plek is; laat de
+pagina daarvoor open (sluit je hem, dan verlaat je run de rij). Met **Stop**
+verlaat je de rij ook. Je kunt één run
+tegelijk hebben; een tweede run (bijvoorbeeld in een ander tabblad) start pas
+als de eerste klaar is.
+
+### Wat er verder anders is
+
+- Je ziet geen paden op de server, alleen de naam van je project.
+- Een run gebruikt alleen bestanden uit je eigen project. Verwijst een pad in de
+  configuratie naar een plek daarbuiten, dan weigert de run met een melding.
+  Gebruik paden die bij je project horen, zoals `data/input/...`.
+- Eerdere runs op de pagina **Resultaten** zijn alleen je eigen runs.
+
+## Beheer van de gehoste versie
+
+Dit deel is voor wie de gehoste versie installeert. De app draait in een
+container. Alle instellingen komen uit omgevingsvariabelen; in de repository
+staan geen servergegevens of wachtwoorden.
+
+### Container bouwen en starten
+
+```bash
+docker build --build-arg VERSION=$(git describe --tags) -t studentprognose-gui .
+docker run -p 8080:8080 -v sp-data:/data \
+  -e STUDENTPROGNOSE_GUI_STORAGE_SECRET="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')" \
+  studentprognose-gui
+```
+
+Alle gebruikersdata staat in `/data` (een volume). Het image draait niet als
+root. Op `/healthz` staat een gezondheidscheck zonder inloggen en zonder
+gegevens. Zet de container achter https: de sessiecookie wordt standaard
+alleen over https verstuurd.
+
+Zonder `STUDENTPROGNOSE_GUI_MODE` draait de app lokaal, precies zoals altijd
+(alleen op `localhost`, zonder inloggen). Ontbreekt in hostmodus een
+verplichte instelling, dan start de app niet en meldt hij wat er mist.
+
+### Instellingen
+
+| Variabele | Standaard | Betekenis |
+|-----------|-----------|-----------|
+| `STUDENTPROGNOSE_GUI_MODE` | `local` | `hosted` zet de hostmodus aan (in het image al gezet). |
+| `STUDENTPROGNOSE_GUI_DATA_DIR` | — (verplicht) | Map voor de opslag per gebruiker (in het image `/data`). |
+| `STUDENTPROGNOSE_GUI_STORAGE_SECRET` | — (verplicht) | Geheime sleutel voor de sessiecookie, minstens 32 tekens. |
+| `STUDENTPROGNOSE_GUI_AUTH` | `none` | `none`: geen inloggen, elke browser een eigen werkruimte. `password`: eigen inlogpagina. `header`: een proxy regelt het inloggen. |
+| `STUDENTPROGNOSE_GUI_USERS_FILE` | — | Gebruikersbestand (verplicht bij `password`). |
+| `STUDENTPROGNOSE_GUI_AUTH_HEADER` | `X-Forwarded-User` | Header met de gebruikersnaam (bij `header`). |
+| `STUDENTPROGNOSE_GUI_PROXY_SECRET` | — | Geheim dat de proxy meestuurt in `X-Studentprognose-Proxy-Secret` (bij `header`, sterk aangeraden). |
+| `STUDENTPROGNOSE_GUI_MAX_RUNS` | helft van de kernen | Maximum aantal runs tegelijk; de rest wacht. |
+| `STUDENTPROGNOSE_GUI_THREADS_PER_RUN` | — | Maximum aantal rekenkernen per run. |
+| `STUDENTPROGNOSE_GUI_RETENTION_DAYS` | `7` | Bewaartermijn van ongebruikte projecten in dagen. |
+| `STUDENTPROGNOSE_GUI_MAX_UPLOAD_MB` | `100` | Maximale grootte van één upload. |
+| `STUDENTPROGNOSE_GUI_SESSION_HOURS` | `none`: bewaartermijn × 24; anders `12` | Bij `none`: hoe lang een werkruimte na het laatste bezoek aan de browser gekoppeld blijft. Bij `password`: geldigheid van een inlogsessie. |
+| `STUDENTPROGNOSE_GUI_SECURE_COOKIE` | `true` | Zet alleen op `false` voor een test zonder https. |
+| `STUDENTPROGNOSE_GUI_DEMO_ZIP` | — | Lokale demodata-zip, voor een server zonder internet. |
+| `STUDENTPROGNOSE_GUI_HOST` / `_PORT` | `0.0.0.0` / `8080` | Adres en poort van de server. |
+
+### Zonder of met inloggen
+
+**Zonder inloggen (`none`, standaard).** Er is niets te beheren: elke browser
+krijgt bij het eerste bezoek een eigen werkruimte. Dat past bij een workshop
+met demodata. Weet wel wat je daarmee inlevert:
+
+- iedereen met het webadres kan de app gebruiken, dus ook de server belasten
+  en bestanden uploaden. Deel het adres alleen met de deelnemers en zet de
+  app na afloop uit of achter inloggen;
+- een werkruimte hoort bij één browser. Cookies wissen of van browser
+  wisselen betekent een lege werkruimte;
+- gebruik alleen demodata of synthetische data. Voor echte studentgegevens is
+  inloggen nodig, naast een privacytoets (DPIA) en een verwerkersafspraak.
+
+**Met eigen inlogpagina (`password`).** Bij `STUDENTPROGNOSE_GUI_AUTH=password` staat elke gebruiker als
+`naam:hash` in het gebruikersbestand. Het bestand bevat geen wachtwoorden,
+alleen hashes. Wijzigingen gelden direct, zonder herstart; een gebruiker die je
+verwijdert, verliest meteen de toegang.
+
+```bash
+# Eén gebruiker toevoegen (vraagt om het wachtwoord)
+python -m gui.hosting add-user /data/users.txt anna
+
+# Dertig deelnemers voor een workshop, met willekeurige wachtwoorden
+python -m gui.hosting create-users /data/users.txt 30 --prefix deelnemer > inlog.csv
+```
+
+`create-users` toont de wachtwoorden één keer (als csv). Deel ze uit en
+bewaar `inlog.csv` niet langer dan nodig. Na vijf mislukte inlogpogingen is een
+gebruikersnaam een minuut geblokkeerd.
+
+**Via het platform (`header`).** Bij `STUDENTPROGNOSE_GUI_AUTH=header` doet een proxy vóór de app het inloggen
+(bijvoorbeeld de inlogvoorziening van het platform) en geeft de gebruikersnaam
+door in de header. Zorg dan dat de app **alleen via die proxy** bereikbaar is
+en stel `STUDENTPROGNOSE_GUI_PROXY_SECRET` in, zodat een verzoek dat om de
+proxy heen gaat wordt geweigerd.
+
+### Capaciteit en een workshop voorbereiden
+
+Een demo-run duurt op een gewone server ongeveer een halve tot een hele minuut.
+Met `MAX_RUNS` bepaal je hoeveel runs tegelijk draaien; zet het op ongeveer het
+aantal kernen gedeeld door het aantal kernen per run
+(`STUDENTPROGNOSE_GUI_THREADS_PER_RUN`). De server downloadt de demodata één
+keer en gebruikt die daarna voor iedereen.
+
+Voor een workshop:
+
+1. Zonder inloggen (standaard) hoef je niemand aan te maken. Open zelf het
+   adres en draai één keer de demo. Gebruik je inloggen, maak de deelnemers dan
+   vooraf aan met `create-users` en test zelf één login.
+2. Doe een oefenronde waarin zoveel mogelijk mensen tegelijk de demo starten.
+   Zo zie je hoe lang wachten duurt.
+3. Laat deelnemers in groepjes starten, of geef uitleg terwijl de eerste groep
+   draait.
+4. De werking van begin tot eind controleer je met
+   `uv run --extra gui python scripts/test_gui_hosted.py`: twee browsers
+   draaien tegelijk de demo, met een wachtrij van één run. Met
+   `--auth password` test je dezelfde stappen met inloggen.
+
 ## Wanneer gebruik je wat?
 
 | Situatie | Aanbeveling |
 |----------|-------------|
 | Verkennen, eenmalige run, visueel overzicht | Grafische interface |
+| Workshop, of geen Python-omgeving | [Gehoste versie](#gehoste-versie-webapp) (alleen demo- of synthetische data) |
 | Geautomatiseerde runs (cron, taakplanner) | CLI met `--yes` |
 | Reproduceerbare scripts / CI | CLI |
 | Cloud / notebooks (data in geheugen) | Python-API (`run_pipeline_from_dataframes`) |
@@ -274,7 +456,8 @@ opent **"Open in mail"** je eigen mailprogramma met een kant-en-klaar bericht aa
 
 ## Foutmeldingen delen
 
-De eerste keer dat je de GUI in je browser opent, vraagt een venster, nog vóór
+De eerste keer dat je de GUI in je browser opent (in de gehoste versie: de
+eerste keer in je eigen werkruimte), vraagt een venster, nog vóór
 je een project kiest, of je technische foutmeldingen (zonder data) met CEDA wilt
 delen. Het venster laat zien wat er wel en niet wordt verstuurd, en je kiest ja
 of nee. Na je keuze komt de vraag niet meer terug, ook niet na "nee" of in een
