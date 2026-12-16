@@ -1,13 +1,13 @@
 # Container voor de gehoste studentprognose-GUI (issue #350).
 #
-# Draait de GUI in hostmodus: inloggen verplicht, eigen opslagplek per
-# gebruiker, wachtrij voor runs. Servergegevens en geheimen staan niet in dit
-# image; die geef je mee als omgevingsvariabelen (zie docs/gui.md, "Beheer").
+# Draait de GUI in hostmodus: eigen werkruimte per browser (standaard zonder
+# inloggen; inloggen kan als optie), wachtrij voor runs. Servergegevens en
+# geheimen staan niet in dit image; die geef je mee als omgevingsvariabelen
+# (zie docs/gui.md, "Beheer").
 #
 #   docker build --build-arg VERSION=$(git describe --tags) -t studentprognose-gui .
 #   docker run -p 8080:8080 -v sp-data:/data \
 #     -e STUDENTPROGNOSE_GUI_STORAGE_SECRET=... \
-#     -e STUDENTPROGNOSE_GUI_USERS_FILE=/data/users.txt \
 #     studentprognose-gui
 
 FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim

@@ -166,6 +166,27 @@ class _HomeView:
             # gereset moet worden (via de Reset-knop rechtsboven).
             self._render_value_proposition()
             self._render_cta(locked=STATE.is_initialised)
+            if hosting.is_hosted():
+                self._render_hosted_notice()
+
+    def _render_hosted_notice(self) -> None:
+        """Gehost (#350): wat er met je data gebeurt, in één oogopslag."""
+        from gui.auth import current_user, is_anonymous
+        from gui.components.states import info_banner
+
+        days = hosting.get_config().retention_days
+        where = (
+            "Je werkt zonder inloggen: je werkruimte hoort bij deze browser. "
+            "Anderen kunnen er niet bij."
+            if is_anonymous(current_user())
+            else "Je projecten staan in je eigen opslagplek; anderen kunnen er niet bij."
+        )
+        info_banner(
+            f"{where} Gebruik alleen demodata of synthetische data, geen echte "
+            f"studentgegevens. Projecten die je {days} dagen niet gebruikt, "
+            "worden automatisch verwijderd; je uitkomsten download je op de "
+            "pagina Resultaten."
+        )
 
     # ── Waardepropositie ──────────────────────────────────────────────────────
 

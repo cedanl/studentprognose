@@ -287,16 +287,26 @@ def _feedback_dialog() -> ui.dialog:
 
 def _account_menu() -> None:
     """Gehost (#350): wie is ingelogd, eigen data verwijderen en uitloggen."""
-    from gui.auth import current_user
+    from gui.auth import current_user, is_anonymous
 
     username = current_user() or ""
+    anonymous = is_anonymous(username)
+    tooltip = "Werkruimte in deze browser" if anonymous else username
     with ui.button(icon="account_circle").props("flat dense round color=white").tooltip(
-        username
+        tooltip
     ):
         with ui.menu():
-            with ui.column().classes("px-4 py-2 gap-0"):
-                ui.label("Ingelogd als").classes("text-xs opacity-60")
-                ui.label(username).classes("text-sm font-medium")
+            with ui.column().classes("px-4 py-2 gap-0").style("max-width:280px"):
+                if anonymous:
+                    ui.label("Je werkt zonder inloggen").classes("text-sm font-medium")
+                    ui.label(
+                        "Je werkruimte hoort bij deze browser. Wis je je "
+                        "cookies of gebruik je een andere browser, dan begin "
+                        "je opnieuw."
+                    ).classes("text-xs opacity-60")
+                else:
+                    ui.label("Ingelogd als").classes("text-xs opacity-60")
+                    ui.label(username).classes("text-sm font-medium")
             ui.separator()
             ui.menu_item("Mijn data verwijderen", on_click=_confirm_delete_data)
             if hosting.get_config().auth == "password":

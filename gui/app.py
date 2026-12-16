@@ -170,6 +170,12 @@ def _setup_hosting(config: hosting.HostingConfig) -> dict:
 
     assert config.data_dir is not None and config.storage_secret is not None
     os.makedirs(config.data_dir, exist_ok=True)
+    if config.auth == "none":
+        logger.warning(
+            "Hostmodus zonder inloggen: iedereen met de link kan de app "
+            "gebruiken. Elke browser krijgt een eigen werkruimte. Gebruik alleen "
+            "demo- of synthetische data."
+        )
     if config.auth == "header" and config.proxy_secret is None:
         logger.warning(
             "Inloggen via header zonder %s: zorg dat de app alleen via de "

@@ -269,20 +269,35 @@ lokale versie; alleen een paar dingen werken anders.
 
 ### Zo kom je erbij
 
-Je krijgt een webadres en een gebruikersnaam met wachtwoord van de organisatie
-die de server beheert. Na het inloggen zie je de gewone startpagina. Zonder
-inloggen kom je nergens bij: niet bij de pagina's, niet bij de dashboards en
-niet bij het uploaden.
+Je krijgt een webadres van de organisatie die de server beheert. Open het en
+je ziet direct de startpagina: **je hoeft niet in te loggen**. Je browser
+krijgt bij het eerste bezoek automatisch een eigen werkruimte.
 
-Rechtsboven staat een rond persoonsicoon. Daar zie je als wie je bent
-ingelogd, kun je **uitloggen** en kun je **al je data verwijderen**. Een sessie
-blijft standaard twaalf uur geldig; daarna log je opnieuw in.
+Die werkruimte hoort bij **deze browser op deze computer**. Kom je later
+terug in dezelfde browser, dan staat je project er nog (tot de bewaartermijn
+van standaard 7 dagen na je laatste bezoek). Wis je je cookies,
+gebruik je een privévenster of een andere browser, dan begin je met een lege
+werkruimte. Je oude project kun je dan niet meer openen; het wordt na de
+bewaartermijn opgeruimd.
+
+Rechtsboven staat een rond persoonsicoon. Daar lees je hoe je werkruimte
+werkt en kun je **al je data verwijderen**.
+
+!!! note "Met inloggen"
+    De beheerder kan inloggen aanzetten (zie [Beheer](#beheer-van-de-gehoste-versie)).
+    Je krijgt dan een gebruikersnaam en wachtwoord, en je projecten horen bij
+    je account in plaats van bij je browser: je vindt ze terug op elke
+    computer. Zonder inloggen kom je dan nergens bij, ook niet bij de
+    dashboards of het uploaden. In het persoonsmenu staat dan ook
+    **Uitloggen**. Een sessie blijft standaard twaalf uur geldig.
 
 ### Wat er met je data gebeurt
 
-- **Alleen jij ziet je projecten.** Iedere gebruiker heeft een eigen
+- **Alleen jij ziet je projecten.** Iedere werkruimte heeft een eigen
   opslagplek op de server. Andere gebruikers zien je project, configuratie en
-  resultaten niet, ook niet als ze op hetzelfde moment werken.
+  resultaten niet, ook niet als ze op hetzelfde moment werken. De sleutel van
+  je werkruimte staat in een cookie die de server heeft ondertekend; die kan
+  niemand namaken om bij jouw werkruimte te komen.
 - **Bestanden komen alleen binnen via uploaden.** De knop *Bladeren* uit de
   lokale versie bestaat hier niet: die zou de mappen van de server tonen, niet
   die van jouw computer. In stap 1 kies je een **nieuw project** of ga je verder
@@ -293,7 +308,7 @@ blijft standaard twaalf uur geldig; daarna log je opnieuw in.
   uitkomsten en dashboards. Wat je wilt bewaren, download je op de pagina
   **Resultaten** met **Download uitkomsten**: een zip met de Excel-bestanden en
   de dashboards. Met *Mijn data verwijderen* wis je alles meteen zelf.
-- **Foutmeldingen delen** kies je per gebruiker: jouw keuze geldt niet voor
+- **Foutmeldingen delen** kies je per werkruimte: jouw keuze geldt niet voor
   anderen.
 
 !!! warning "Gebruik geen echte studentgegevens"
@@ -332,7 +347,6 @@ staan geen servergegevens of wachtwoorden.
 docker build --build-arg VERSION=$(git describe --tags) -t studentprognose-gui .
 docker run -p 8080:8080 -v sp-data:/data \
   -e STUDENTPROGNOSE_GUI_STORAGE_SECRET="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')" \
-  -e STUDENTPROGNOSE_GUI_USERS_FILE=/data/users.txt \
   studentprognose-gui
 ```
 
@@ -352,7 +366,7 @@ verplichte instelling, dan start de app niet en meldt hij wat er mist.
 | `STUDENTPROGNOSE_GUI_MODE` | `local` | `hosted` zet de hostmodus aan (in het image al gezet). |
 | `STUDENTPROGNOSE_GUI_DATA_DIR` | — (verplicht) | Map voor de opslag per gebruiker (in het image `/data`). |
 | `STUDENTPROGNOSE_GUI_STORAGE_SECRET` | — (verplicht) | Geheime sleutel voor de sessiecookie, minstens 32 tekens. |
-| `STUDENTPROGNOSE_GUI_AUTH` | `password` | `password`: eigen inlogpagina. `header`: een proxy regelt het inloggen. |
+| `STUDENTPROGNOSE_GUI_AUTH` | `none` | `none`: geen inloggen, elke browser een eigen werkruimte. `password`: eigen inlogpagina. `header`: een proxy regelt het inloggen. |
 | `STUDENTPROGNOSE_GUI_USERS_FILE` | — | Gebruikersbestand (verplicht bij `password`). |
 | `STUDENTPROGNOSE_GUI_AUTH_HEADER` | `X-Forwarded-User` | Header met de gebruikersnaam (bij `header`). |
 | `STUDENTPROGNOSE_GUI_PROXY_SECRET` | — | Geheim dat de proxy meestuurt in `X-Studentprognose-Proxy-Secret` (bij `header`, sterk aangeraden). |
@@ -360,14 +374,26 @@ verplichte instelling, dan start de app niet en meldt hij wat er mist.
 | `STUDENTPROGNOSE_GUI_THREADS_PER_RUN` | — | Maximum aantal rekenkernen per run. |
 | `STUDENTPROGNOSE_GUI_RETENTION_DAYS` | `7` | Bewaartermijn van ongebruikte projecten in dagen. |
 | `STUDENTPROGNOSE_GUI_MAX_UPLOAD_MB` | `100` | Maximale grootte van één upload. |
-| `STUDENTPROGNOSE_GUI_SESSION_HOURS` | `12` | Geldigheid van een inlogsessie. |
+| `STUDENTPROGNOSE_GUI_SESSION_HOURS` | `none`: bewaartermijn × 24; anders `12` | Bij `none`: hoe lang een werkruimte na het laatste bezoek aan de browser gekoppeld blijft. Bij `password`: geldigheid van een inlogsessie. |
 | `STUDENTPROGNOSE_GUI_SECURE_COOKIE` | `true` | Zet alleen op `false` voor een test zonder https. |
 | `STUDENTPROGNOSE_GUI_DEMO_ZIP` | — | Lokale demodata-zip, voor een server zonder internet. |
 | `STUDENTPROGNOSE_GUI_HOST` / `_PORT` | `0.0.0.0` / `8080` | Adres en poort van de server. |
 
-### Gebruikers beheren
+### Zonder of met inloggen
 
-Bij `STUDENTPROGNOSE_GUI_AUTH=password` staat elke gebruiker als
+**Zonder inloggen (`none`, standaard).** Er is niets te beheren: elke browser
+krijgt bij het eerste bezoek een eigen werkruimte. Dat past bij een workshop
+met demodata. Weet wel wat je daarmee inlevert:
+
+- iedereen met het webadres kan de app gebruiken, dus ook de server belasten
+  en bestanden uploaden. Deel het adres alleen met de deelnemers en zet de
+  app na afloop uit of achter inloggen;
+- een werkruimte hoort bij één browser. Cookies wissen of van browser
+  wisselen betekent een lege werkruimte;
+- gebruik alleen demodata of synthetische data. Voor echte studentgegevens is
+  inloggen nodig, naast een privacytoets (DPIA) en een verwerkersafspraak.
+
+**Met eigen inlogpagina (`password`).** Bij `STUDENTPROGNOSE_GUI_AUTH=password` staat elke gebruiker als
 `naam:hash` in het gebruikersbestand. Het bestand bevat geen wachtwoorden,
 alleen hashes. Wijzigingen gelden direct, zonder herstart; een gebruiker die je
 verwijdert, verliest meteen de toegang.
@@ -384,7 +410,7 @@ python -m gui.hosting create-users /data/users.txt 30 --prefix deelnemer > inlog
 bewaar `inlog.csv` niet langer dan nodig. Na vijf mislukte inlogpogingen is een
 gebruikersnaam een minuut geblokkeerd.
 
-Bij `STUDENTPROGNOSE_GUI_AUTH=header` doet een proxy vóór de app het inloggen
+**Via het platform (`header`).** Bij `STUDENTPROGNOSE_GUI_AUTH=header` doet een proxy vóór de app het inloggen
 (bijvoorbeeld de inlogvoorziening van het platform) en geeft de gebruikersnaam
 door in de header. Zorg dan dat de app **alleen via die proxy** bereikbaar is
 en stel `STUDENTPROGNOSE_GUI_PROXY_SECRET` in, zodat een verzoek dat om de
@@ -400,14 +426,17 @@ keer en gebruikt die daarna voor iedereen.
 
 Voor een workshop:
 
-1. Maak de deelnemers vooraf aan met `create-users` en test zelf één login.
+1. Zonder inloggen (standaard) hoef je niemand aan te maken. Open zelf het
+   adres en draai één keer de demo. Gebruik je inloggen, maak de deelnemers dan
+   vooraf aan met `create-users` en test zelf één login.
 2. Doe een oefenronde waarin zoveel mogelijk mensen tegelijk de demo starten.
    Zo zie je hoe lang wachten duurt.
 3. Laat deelnemers in groepjes starten, of geef uitleg terwijl de eerste groep
    draait.
 4. De werking van begin tot eind controleer je met
-   `uv run --extra gui python scripts/test_gui_hosted.py`: twee gebruikers
-   draaien tegelijk de demo, met een wachtrij van één run.
+   `uv run --extra gui python scripts/test_gui_hosted.py`: twee browsers
+   draaien tegelijk de demo, met een wachtrij van één run. Met
+   `--auth password` test je dezelfde stappen met inloggen.
 
 ## Wanneer gebruik je wat?
 
@@ -428,7 +457,7 @@ opent **"Open in mail"** je eigen mailprogramma met een kant-en-klaar bericht aa
 ## Foutmeldingen delen
 
 De eerste keer dat je de GUI in je browser opent (in de gehoste versie: de
-eerste keer dat jíj inlogt), vraagt een venster, nog vóór
+eerste keer in je eigen werkruimte), vraagt een venster, nog vóór
 je een project kiest, of je technische foutmeldingen (zonder data) met CEDA wilt
 delen. Het venster laat zien wat er wel en niet wordt verstuurd, en je kiest ja
 of nee. Na je keuze komt de vraag niet meer terug, ook niet na "nee" of in een

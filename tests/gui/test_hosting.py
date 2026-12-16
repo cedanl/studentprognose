@@ -67,7 +67,7 @@ def test_hosted_config_from_env(tmp_path):
     assert config.hosted is True
     assert config.host == "0.0.0.0"
     assert config.data_dir == str(tmp_path / "data")
-    assert config.auth == "password"
+    assert config.auth == "none"  # standaard: geen inloggen
     assert config.max_runs == 3
     assert config.retention_days == 14
     assert config.max_upload_bytes == 50 * 1024 * 1024
@@ -82,7 +82,7 @@ def test_hosted_config_from_env(tmp_path):
         ({hosting.ENV_DATA_DIR: ""}, "DATA_DIR"),
         ({hosting.ENV_STORAGE_SECRET: "kort"}, "STORAGE_SECRET"),
         ({hosting.ENV_AUTH: "ldap"}, "AUTH"),
-        ({hosting.ENV_USERS_FILE: ""}, "USERS_FILE"),
+        ({hosting.ENV_AUTH: "password", hosting.ENV_USERS_FILE: ""}, "USERS_FILE"),
         ({hosting.ENV_MAX_RUNS: "0"}, "MAX_RUNS"),
         ({hosting.ENV_MAX_RUNS: "veel"}, "MAX_RUNS"),
         ({hosting.ENV_SECURE_COOKIE: "misschien"}, "SECURE_COOKIE"),
@@ -91,6 +91,35 @@ def test_hosted_config_from_env(tmp_path):
 def test_invalid_hosted_config_refuses_to_start(tmp_path, override, fragment):
     with pytest.raises(hosting.HostingConfigError, match=fragment):
         hosting.load_hosting_config(_hosted_env(tmp_path, **override))
+
+
+def test_no_login_is_the_default_and_needs_no_users_file(tmp_path):
+    env = _hosted_env(tmp_path, **{hosting.ENV_USERS_FILE: ""})
+    config = hosting.load_hosting_config(env)
+    assert config.auth == "none"
+    assert config.users_file is None
+    assert hosting.HostingConfig().auth == "none"
+
+
+def test_session_length_follows_retention_without_login(tmp_path):
+    none = hosting.load_hosting_config(
+        _hosted_env(tmp_path, **{hosting.ENV_RETENTION_DAYS: "3"})
+    )
+    assert none.session_hours == 72
+    password = hosting.load_hosting_config(
+        _hosted_env(tmp_path, **{hosting.ENV_AUTH: "password"})
+    )
+    assert password.session_hours == 12
+    explicit = hosting.load_hosting_config(
+        _hosted_env(tmp_path, **{hosting.ENV_SESSION_HOURS: "5"})
+    )
+    assert explicit.session_hours == 5
+
+
+def test_projects_root_can_be_computed_without_creating(hosted):
+    root = hosting.projects_root("anna", create=False)
+    assert not os.path.exists(root)
+    assert hosting.projects_root("anna") == root and os.path.isdir(root)
 
 
 def test_header_auth_needs_no_users_file(tmp_path):
@@ -140,8 +169,10 @@ def test_add_user_and_authenticate(tmp_path):
     assert store.authenticate("anna", "nieuwwachtwoord")
     assert not store.authenticate("anna", "wachtwoord1")
     assert not store.authenticate("onbekend", "wachtwoord1")
-    # Alleen de eigenaar mag het bestand lezen.
-    assert oct(os.stat(path).st_mode & 0o777) == "0o600"
+    # Alleen de eigenaar mag het bestand lezen (POSIX-rechten; Windows kent
+    # die niet, daar regelt de map de toegang).
+    if os.name == "posix":
+        assert oct(os.stat(path).st_mode & 0o777) == "0o600"
 
 
 @pytest.mark.parametrize(("name", "password"), [("a b", "wachtwoord"), ("anna", "kort")])

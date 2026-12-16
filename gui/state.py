@@ -117,6 +117,9 @@ class NoActiveUserError(RuntimeError):
 _PERSISTED = ("project_dir", "wizard_mode")
 _SETTINGS_KEY = "active_state"
 
+#: Boven dit aantal states in het geheugen worden states zonder project vergeten.
+MAX_CACHED_STATES = 5000
+
 
 class _StateRegistry:
     """Houdt de state per gebruiker bij (lokaal: één state)."""
@@ -137,16 +140,28 @@ class _StateRegistry:
         with self._lock:
             state = self._users.get(username)
             if state is None:
+                if len(self._users) >= MAX_CACHED_STATES:
+                    self._evict_idle()
                 state = self._restore(username)
                 self._users[username] = state
             return state
+
+    def _evict_idle(self) -> None:
+        """Vergeet states zonder actief project (die zijn uit opslag te herstellen).
+
+        Zonder inloggen maakt elke nieuwe browser een state aan; zo blijft het
+        geheugen begrensd, ook als heel veel browsers alleen de startpagina openen.
+        """
+        for name in [n for n, st in self._users.items() if st.project_dir is None]:
+            del self._users[name]
 
     @staticmethod
     def _restore(username: str) -> AppState:
         """Nieuwe state voor een gebruiker, met het laatst actieve project."""
         from gui import hosting
 
-        root = hosting.projects_root(username)
+        # Map pas aanmaken bij het eerste project (zie projects_root).
+        root = hosting.projects_root(username, create=False)
         state = AppState(root=root)
         saved = hosting.settings_for(username).get(_SETTINGS_KEY) or {}
         project = saved.get("project_dir")
@@ -217,8 +232,9 @@ class _StateProxy:
         if name in _PERSISTED and state.root is not None:
             settings = user_settings()
             saved = dict(settings.get(_SETTINGS_KEY) or {})
-            saved[name] = value
-            settings[_SETTINGS_KEY] = saved
+            if saved.get(name) != value:  # alleen schrijven bij een wijziging
+                saved[name] = value
+                settings[_SETTINGS_KEY] = saved
 
 
 #: De state van de huidige gebruiker. Lokaal één state voor de hele app; in

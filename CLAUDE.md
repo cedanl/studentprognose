@@ -56,7 +56,7 @@ gui/                     # Optionele NiceGUI-webapp (schil rond de CLI)
 ├── theme.py             # Design-tokens (kleuren/statussen)
 ├── state.py             # Sessiestate (actief project), per gebruiker in hostmodus
 ├── hosting.py           # Hostmodus (#350): instellingen, gebruikers, opslag per gebruiker
-├── auth.py              # Hostmodus: inloggen en toegangscontrole
+├── auth.py              # Hostmodus: werkruimte per browser (standaard) of inloggen
 ├── run_queue.py         # Hostmodus: wachtrij met maximum aantal runs tegelijk
 ├── pages/               # Paginamodules (home, wizard, config, run, output, benchmark)
 └── components/          # Herbruikbaar (layout, bestandskiezer, log-streaming)

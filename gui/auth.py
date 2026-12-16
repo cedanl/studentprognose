@@ -1,7 +1,11 @@
 """Inloggen en toegangscontrole voor de hostmodus (issue #350).
 
-Twee manieren van inloggen, te kiezen met ``STUDENTPROGNOSE_GUI_AUTH``:
+Drie varianten, te kiezen met ``STUDENTPROGNOSE_GUI_AUTH``:
 
+* ``none`` (standaard) — geen inloggen. Elke browser krijgt bij het eerste
+  bezoek automatisch een eigen, anonieme werkruimte; de sleutel daarvan staat
+  in een ondertekende cookie, zodat niemand bij de werkruimte van een ander
+  kan. Wie de cookie wist of een andere browser gebruikt, begint opnieuw.
 * ``password`` — de app toont een eigen inlogpagina en controleert naam en
   wachtwoord tegen een gebruikersbestand (hashes, zie :mod:`gui.hosting`).
   De sessie staat in een ondertekende cookie.
@@ -9,14 +13,16 @@ Twee manieren van inloggen, te kiezen met ``STUDENTPROGNOSE_GUI_AUTH``:
   platform) regelt het inloggen en geeft de gebruikersnaam door in een header.
 
 Elke route, ook de API- en dashboardroutes, gaat door :class:`AuthMiddleware`.
-Alleen de inlogpagina, statische bestanden van NiceGUI/de huisstijl en de
-gezondheidscheck zijn zonder inloggen bereikbaar. Lokaal doet deze module niets.
+Met inloggen zijn alleen de inlogpagina, statische bestanden van NiceGUI/de
+huisstijl en de gezondheidscheck vrij bereikbaar. Lokaal doet deze module niets.
 """
 
 from __future__ import annotations
 
 import hmac
 import html
+import re
+import secrets
 import time
 from collections.abc import Callable
 from urllib.parse import quote
@@ -30,6 +36,10 @@ from gui import hosting
 #: Sleutels in de (ondertekende) sessiecookie.
 SESSION_USER = "sp_user"
 SESSION_LOGIN_AT = "sp_login_at"
+SESSION_ANON = "sp_anon"
+
+#: Vorm van een anonieme gebruikerssleutel (``auth=none``).
+_ANON_RE = re.compile(r"^anon-[0-9a-f]{32}$")
 
 #: Paden die zonder inloggen bereikbaar zijn. ``/_nicegui/client/`` (uploads)
 #: valt hier bewust buiten: dat hoort bij een ingelogde pagina.
@@ -72,6 +82,11 @@ def user_from_request(
     cfg = config or hosting.get_config()
     if not cfg.hosted:
         return None
+    if cfg.auth == "none":
+        if "session" not in request.scope:
+            return None
+        anon = request.session.get(SESSION_ANON)
+        return anon if isinstance(anon, str) and _ANON_RE.match(anon) else None
     if cfg.auth == "header":
         if cfg.proxy_secret is not None:
             sent = request.headers.get(hosting.PROXY_SECRET_HEADER, "")
@@ -122,6 +137,8 @@ class AuthMiddleware(BaseHTTPMiddleware):
             (``None`` = niet ingelogd). Standaard :func:`user_from_request`.
         login_page: True als de app een eigen inlogpagina heeft; dan gaat een
             niet-ingelogde browser daarheen in plaats van een foutmelding te krijgen.
+        anonymous: True bij ``auth=none``: een browser zonder werkruimte krijgt
+            er dan automatisch een (zie :func:`new_anonymous_id`).
     """
 
     def __init__(
@@ -129,14 +146,21 @@ class AuthMiddleware(BaseHTTPMiddleware):
         app,
         resolve_user: Callable[[Request], str | None] | None = None,
         login_page: bool = True,
+        anonymous: bool = False,
     ) -> None:
         super().__init__(app)
         self._resolve = resolve_user or user_from_request
         self._login_page = login_page
+        self._anonymous = anonymous
 
     async def dispatch(self, request: Request, call_next) -> Response:
         path = request.url.path
         if is_public_path(path) or self._resolve(request) is not None:
+            return await call_next(request)
+        if self._anonymous and "session" in request.scope:
+            # Eerste bezoek zonder inloggen: eigen, nieuwe werkruimte. De
+            # sessiemiddleware zet de sleutel in de (ondertekende) cookie.
+            request.session[SESSION_ANON] = new_anonymous_id()
             return await call_next(request)
         is_page = (
             request.method == "GET"
@@ -183,6 +207,16 @@ class UploadLimitMiddleware(BaseHTTPMiddleware):
                     {"detail": "Het bestand is te groot."}, status_code=413
                 )
         return await call_next(request)
+
+
+def new_anonymous_id() -> str:
+    """Nieuwe, niet te raden sleutel voor een anonieme werkruimte."""
+    return f"anon-{secrets.token_hex(16)}"
+
+
+def is_anonymous(username: str | None) -> bool:
+    """True als ``username`` een anonieme werkruimte is (``auth=none``)."""
+    return username is not None and _ANON_RE.match(username) is not None
 
 
 def safe_next(target: str | None) -> str:
@@ -307,6 +341,9 @@ async def healthz(_request: Request) -> Response:
 def install(app, config: hosting.HostingConfig | None = None) -> None:
     """Koppel inlogroutes en toegangscontrole aan de app (alleen hostmodus).
 
+    Ook zonder inloggen (``auth=none``) loopt alles door de middleware: die
+    geeft elke browser een eigen werkruimte en begrenst de uploadgrootte.
+
     Moet vóór ``ui.run`` worden aangeroepen: NiceGUI voegt daar de
     sessiemiddleware toe, die dan buiten deze middleware komt te liggen, zodat
     de sessie hier al gelezen kan worden.
@@ -321,7 +358,11 @@ def install(app, config: hosting.HostingConfig | None = None) -> None:
         app.add_route("/logout", logout, methods=["GET"])
     if cfg.max_upload_bytes is not None:
         app.add_middleware(UploadLimitMiddleware, max_bytes=cfg.max_upload_bytes)
-    app.add_middleware(AuthMiddleware, login_page=cfg.auth == "password")
+    app.add_middleware(
+        AuthMiddleware,
+        login_page=cfg.auth == "password",
+        anonymous=cfg.auth == "none",
+    )
 
 
 def session_middleware_kwargs(config: hosting.HostingConfig) -> dict:

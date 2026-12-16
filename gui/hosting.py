@@ -4,8 +4,10 @@ Lokaal (de standaard) verandert er niets: één gebruiker, de app luistert op
 ``127.0.0.1`` en de bestandskiezer bladert door de eigen schijf. Met
 ``STUDENTPROGNOSE_GUI_MODE=hosted`` draait de GUI als gedeelde webapp:
 
-* iedere gebruiker logt in en krijgt een eigen opslagplek
-  (``<datamap>/users/<gebruiker>/``) met eigen projecten en instellingen;
+* iedere gebruiker krijgt een eigen opslagplek
+  (``<datamap>/users/<gebruiker>/``) met eigen projecten en instellingen.
+  Standaard zonder inloggen: elke browser krijgt dan automatisch een eigen,
+  anonieme werkruimte. Inloggen kan als optie (``AUTH=password`` of ``header``);
 * de serverbestandskiezer is uit; bestanden komen alleen via uploaden binnen;
 * runs gaan via een wachtrij met een maximum aantal tegelijk;
 * projecten worden na een vaste bewaartermijn opgeruimd.
@@ -64,7 +66,7 @@ ENV_DEMO_ZIP = ENV_PREFIX + "DEMO_ZIP"
 PROXY_SECRET_HEADER = "X-Studentprognose-Proxy-Secret"
 
 MODES = ("local", "hosted")
-AUTH_METHODS = ("password", "header")
+AUTH_METHODS = ("none", "password", "header")
 
 #: Vaste poort, zodat de gedocumenteerde URL klopt.
 DEFAULT_PORT = 8080
@@ -87,8 +89,10 @@ class HostingConfig:
         host: Adres waarop de server luistert.
         port: Poort.
         data_dir: Opslagmap voor gebruikersdata (alleen hostmodus).
-        auth: Inlogmethode: ``"password"`` (eigen inlogpagina) of ``"header"``
-            (een proxy ervóór regelt het inloggen en geeft de gebruikersnaam door).
+        auth: Inlogmethode: ``"none"`` (standaard; geen inloggen, elke browser
+            een eigen anonieme werkruimte), ``"password"`` (eigen inlogpagina)
+            of ``"header"`` (een proxy ervóór regelt het inloggen en geeft de
+            gebruikersnaam door).
         users_file: Gebruikersbestand bij ``auth="password"``.
         auth_header: Header met de gebruikersnaam bij ``auth="header"``.
         proxy_secret: Optioneel geheim dat de proxy meestuurt (``auth="header"``),
@@ -107,7 +111,7 @@ class HostingConfig:
     host: str = "127.0.0.1"
     port: int = DEFAULT_PORT
     data_dir: str | None = None
-    auth: str = "password"
+    auth: str = "none"
     users_file: str | None = None
     auth_header: str = DEFAULT_AUTH_HEADER
     proxy_secret: str | None = None
@@ -184,9 +188,11 @@ def load_hosting_config(environ: Mapping[str, str] | None = None) -> HostingConf
             "print(secrets.token_urlsafe(48))\""
         )
 
-    auth = (env.get(ENV_AUTH) or "password").strip().lower()
+    auth = (env.get(ENV_AUTH) or "none").strip().lower()
     if auth not in AUTH_METHODS:
-        raise HostingConfigError(f"{ENV_AUTH} moet 'password' of 'header' zijn, niet {auth!r}.")
+        raise HostingConfigError(
+            f"{ENV_AUTH} moet 'none', 'password' of 'header' zijn, niet {auth!r}."
+        )
     users_file = (env.get(ENV_USERS_FILE) or "").strip() or None
     if auth == "password" and not users_file:
         raise HostingConfigError(
@@ -201,6 +207,11 @@ def load_hosting_config(environ: Mapping[str, str] | None = None) -> HostingConf
         raise HostingConfigError(f"{ENV_SECURE_COOKIE} moet true of false zijn, niet {secure_raw!r}.")
 
     max_upload = _int_env(env, ENV_MAX_UPLOAD_MB, DEFAULT_MAX_UPLOAD_MB, 1)
+    retention_days = _int_env(env, ENV_RETENTION_DAYS, DEFAULT_RETENTION_DAYS, 1) or 1
+    # Zonder inloggen is de cookie de enige weg naar je werkruimte: laat hem
+    # dan net zo lang gelden als de bewaartermijn van je projecten.
+    default_hours = retention_days * 24 if auth == "none" else DEFAULT_SESSION_HOURS
+    session_hours = _int_env(env, ENV_SESSION_HOURS, default_hours, 1) or 1
     return HostingConfig(
         hosted=True,
         host=(env.get(ENV_HOST) or "0.0.0.0").strip(),  # noqa: S104 (container)
@@ -213,9 +224,9 @@ def load_hosting_config(environ: Mapping[str, str] | None = None) -> HostingConf
         storage_secret=storage_secret,
         max_runs=_int_env(env, ENV_MAX_RUNS, _default_max_runs(), 1),
         threads_per_run=_int_env(env, ENV_THREADS_PER_RUN, None, 1),
-        retention_days=_int_env(env, ENV_RETENTION_DAYS, DEFAULT_RETENTION_DAYS, 1) or 1,
+        retention_days=retention_days,
         max_upload_mb=max_upload,
-        session_hours=_int_env(env, ENV_SESSION_HOURS, DEFAULT_SESSION_HOURS, 1) or 1,
+        session_hours=session_hours,
         secure_cookie=secure_raw in ("true", "1", "yes"),
         demo_zip=(env.get(ENV_DEMO_ZIP) or "").strip() or None,
     )
@@ -500,10 +511,21 @@ def user_dir(username: str, config: HostingConfig | None = None) -> str:
     return os.path.join(cfg.data_dir, USERS_SUBDIR, user_key(username))
 
 
-def projects_root(username: str, config: HostingConfig | None = None) -> str:
-    """Map met de projecten van een gebruiker (wordt aangemaakt)."""
+def projects_root(
+    username: str, config: HostingConfig | None = None, *, create: bool = True
+) -> str:
+    """Map met de projecten van een gebruiker.
+
+    Args:
+        username: De gebruiker.
+        config: Hostinstellingen (standaard die van dit proces).
+        create: Maak de map aan. Met ``False`` ontstaat de map pas bij het
+            eerste project; zo laat een bezoek zonder project (bijvoorbeeld een
+            anonieme browser die alleen de startpagina opent) niets achter.
+    """
     root = os.path.join(user_dir(username, config), PROJECTS_SUBDIR)
-    os.makedirs(root, exist_ok=True)
+    if create:
+        os.makedirs(root, exist_ok=True)
     return root
 
 

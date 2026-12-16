@@ -247,3 +247,102 @@ def test_login_page_escapes_input():
     html = auth.render_login_page(error="<b>x</b>", username='"><script>', next_url="/")
     assert "<script>" not in html
     assert "&lt;b&gt;" in html
+
+
+# ── Zonder inloggen (standaard) ──────────────────────────────────────────────
+
+
+@pytest.fixture
+def anonymous_config(tmp_path):
+    config = hosting.HostingConfig(
+        hosted=True,
+        data_dir=str(tmp_path / "data"),
+        storage_secret=SECRET,
+        secure_cookie=False,
+        max_upload_mb=1,
+    )
+    assert config.auth == "none"
+    hosting.set_config(config)
+    yield config
+    hosting.set_config(None)
+
+
+def test_no_login_needed_and_browser_gets_own_workspace(anonymous_config):
+    client = TestClient(_app(anonymous_config))
+    response = client.get("/", follow_redirects=False)
+    assert response.status_code == 200
+    first = client.get("/whoami").text
+    assert auth.is_anonymous(first)
+    # Dezelfde browser houdt dezelfde werkruimte.
+    assert client.get("/whoami").text == first
+    assert client.get("/run").status_code == 200
+    assert client.get("/project-dashboards/a.html").status_code == 200
+
+
+def test_each_browser_gets_a_different_workspace(anonymous_config):
+    anna = TestClient(_app(anonymous_config))
+    bob = TestClient(_app(anonymous_config))
+    a = anna.get("/whoami").text
+    b = bob.get("/whoami").text
+    assert auth.is_anonymous(a) and auth.is_anonymous(b)
+    assert a != b
+
+
+def test_workspace_of_someone_else_cannot_be_claimed(anonymous_config):
+    """Een zelfgemaakte of vervalste cookie geeft nooit andermans werkruimte."""
+    anna = TestClient(_app(anonymous_config))
+    anna_id = anna.get("/whoami").text
+    mallory = TestClient(_app(anonymous_config))
+    mallory.cookies.set("session", "vervalst")
+    assert mallory.get("/whoami").text not in ("-", anna_id)
+
+    # Een cookie met annas sleutel, ondertekend met een ander geheim: geweigerd.
+    import base64
+    import json
+
+    from itsdangerous import TimestampSigner
+
+    payload = base64.b64encode(json.dumps({auth.SESSION_ANON: anna_id}).encode())
+    forged = TimestampSigner("ander-geheim-" + "y" * 30).sign(payload).decode()
+    eve = TestClient(_app(anonymous_config))
+    eve.cookies.set("session", forged)
+    assert eve.get("/whoami").text != anna_id
+
+    # Ter controle: met het échte geheim zou het wél werken, dus de test meet iets.
+    genuine = TimestampSigner(SECRET).sign(payload).decode()
+    control = TestClient(_app(anonymous_config))
+    control.cookies.set("session", genuine)
+    assert control.get("/whoami").text == anna_id
+
+
+def test_upload_api_without_cookie_gets_fresh_workspace(anonymous_config):
+    client = TestClient(_app(anonymous_config))
+    assert client.post("/api/upload-telbestand", content=b"x").status_code == 200
+    big = client.post("/api/upload-telbestand", content=b"x" * (2 * 1024 * 1024))
+    assert big.status_code == 413
+
+
+def test_no_login_routes_without_login(anonymous_config):
+    client = TestClient(_app(anonymous_config))
+    assert client.get("/login").status_code == 404
+    assert client.get("/healthz").status_code == 200
+
+
+def test_static_paths_create_no_workspace(anonymous_config):
+    client = TestClient(_app(anonymous_config))
+    response = client.get("/gui-assets/favicon.svg")
+    assert response.status_code == 200
+    assert "set-cookie" not in response.headers
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [("anon-" + "a" * 32, True), ("anna", False), (None, False), ("anon-xyz", False)],
+)
+def test_is_anonymous(name, expected):
+    assert auth.is_anonymous(name) is expected
+
+
+def test_new_anonymous_ids_are_unique():
+    ids = {auth.new_anonymous_id() for _ in range(1000)}
+    assert len(ids) == 1000 and all(auth.is_anonymous(i) for i in ids)

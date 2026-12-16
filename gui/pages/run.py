@@ -90,6 +90,8 @@ def remember_wizard_mode(mode: str) -> None:
     if dataset is None:
         return
     stored = dict(user_settings().get(_STORAGE_KEY, {}))
+    if stored.get("dataset") == dataset:
+        return  # niets gewijzigd: niet opnieuw wegschrijven
     stored["dataset"] = dataset
     user_settings()[_STORAGE_KEY] = stored
 

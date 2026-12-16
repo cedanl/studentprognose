@@ -181,3 +181,28 @@ def test_root_guard_also_applies_at_construction(tmp_path):
     with pytest.raises(PermissionError):
         AppState(project_dir=str(tmp_path / "elders"), root=str(root))
     assert AppState(project_dir=str(root / "p"), root=str(root)).project_dir == str(root / "p")
+
+
+def test_visit_without_project_leaves_nothing_on_disk(hosted):
+    """Zonder inloggen opent elke browser de startpagina; dat mag geen mappen achterlaten."""
+    from gui.state import STATE
+
+    hosted["user"] = "anon-" + "b" * 32
+    assert STATE.project_dir is None
+    assert not os.path.exists(STATE.root)
+
+
+def test_idle_states_are_evicted(hosted, monkeypatch):
+    from gui import state
+    from gui.state import STATE
+
+    monkeypatch.setattr(state, "MAX_CACHED_STATES", 3)
+    hosted["user"] = "met-project"
+    project = _make_project(STATE.root)
+    STATE.project_dir = project
+    for i in range(5):
+        hosted["user"] = f"bezoeker{i}"
+        _ = STATE.project_dir
+    assert len(state.REGISTRY._users) <= 3
+    hosted["user"] = "met-project"
+    assert STATE.project_dir == project
