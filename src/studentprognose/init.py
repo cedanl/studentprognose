@@ -197,6 +197,12 @@ def run_init():
             f.write(_INPUT_RAW_README)
         print("  Aangemaakt: data/input_raw/README.md")
 
+    # Toestemming voor foutmeldingen (#336): alleen interactief en alleen als
+    # het project nog geen keuze heeft. Zonder keuze wordt niets verstuurd.
+    from studentprognose.error_reporting import maybe_ask_consent
+
+    maybe_ask_consent(config_path)
+
     demo_downloaded = False
     if _ask_demo():
         demo_downloaded = _download_demo(cwd)

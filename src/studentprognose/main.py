@@ -118,11 +118,17 @@ def main(argv):
 
     _configure_warnings(cfg.no_warnings)
 
+    if cfg.error_reporting is not None:
+        _handle_error_reporting_flag(cfg)
+        return
+
     if cfg.command == "init":
         from studentprognose.init import run_init
 
         run_init()
         return
+
+    _ask_error_reporting_consent(cfg)
 
     if cfg.command == "benchmark":
         from studentprognose.benchmark.runner import main as run_benchmark
@@ -230,6 +236,80 @@ def main(argv):
         sys.exit(1)
 
 
+def _handle_error_reporting_flag(cfg: PipelineConfig) -> None:
+    """Verwerk ``--foutmeldingen aan|uit|status`` en stop daarna.
+
+    Args:
+        cfg: De geparste pipelineconfiguratie.
+    """
+    from studentprognose import error_reporting
+
+    path = cfg.configuration_path
+    if cfg.error_reporting == "status":
+        print(error_reporting.status_text(path))
+        return
+    if not os.path.isfile(path):
+        print(error_reporting.status_text(path))
+        sys.exit(1)
+    consent = cfg.error_reporting == "aan"
+    try:
+        error_reporting.save_consent(path, consent)
+    except (OSError, ValueError) as exc:
+        print(f"Fout: je keuze kon niet worden opgeslagen in {path}: {exc}")
+        sys.exit(1)
+    if consent:
+        print(
+            "Foutmeldingen delen staat aan voor dit project. Bij een crash gaat een "
+            "technische foutmelding zonder data naar CEDA (GlitchTip)."
+        )
+    else:
+        print("Foutmeldingen delen staat uit voor dit project. Er wordt niets verstuurd.")
+    print(f"Opgeslagen in {path}.")
+
+
+def _ask_error_reporting_consent(cfg: PipelineConfig) -> None:
+    """Vraag (eenmalig per project) toestemming voor foutmeldingen.
+
+    Alleen in een interactieve terminal en zonder ``--yes``; zie
+    :func:`studentprognose.error_reporting.maybe_ask_consent`. Staat de keuze
+    op aan, dan meldt één regel dat dat zo is en hoe je het uitzet.
+
+    Args:
+        cfg: De geparste pipelineconfiguratie.
+    """
+    from studentprognose import error_reporting
+
+    already_chosen = error_reporting.read_consent(cfg.configuration_path)
+    consent = error_reporting.maybe_ask_consent(cfg.configuration_path, yes=cfg.yes)
+    # Net gekozen? Dan heeft maybe_ask_consent de keuze al bevestigd.
+    if already_chosen and consent and error_reporting.DSN:
+        print(
+            "Foutmeldingen delen: aan (zonder data). "
+            "Uitzetten: studentprognose --foutmeldingen uit"
+        )
+
+
+def _report_crash(exc: BaseException, argv: Sequence[str]) -> None:
+    """Meld een onverwachte crash aan GlitchTip als het project dat toestaat.
+
+    Args:
+        exc: De fout die uit :func:`main` kwam.
+        argv: De oorspronkelijke argumenten (voor het configuratiepad).
+    """
+    from studentprognose import error_reporting
+
+    try:
+        config_path = parse_args(list(argv)).configuration_path
+    except BaseException:  # noqa: BLE001 - ook argparse' SystemExit
+        config_path = PipelineConfig().configuration_path
+    if error_reporting.report_exception(exc, config_path=config_path):
+        print(
+            "\nEen technische foutmelding (zonder data) is naar CEDA gestuurd. "
+            "Uitzetten: studentprognose --foutmeldingen uit",
+            file=sys.stderr,
+        )
+
+
 _DEFAULT_MODEL_NOTE = (
     "Je gaf geen -d op: het CWF-model (-d cwf) is de standaard "
     "(tot en met v1.8 was dat -d b)."
@@ -267,7 +347,12 @@ def cli():
                 stream.reconfigure(encoding="utf-8", errors="replace")
             except (AttributeError, OSError):
                 pass
-    main(sys.argv)
+    try:
+        main(sys.argv)
+    except Exception as exc:
+        # Alleen echte crashes; SystemExit/KeyboardInterrupt vallen hierbuiten.
+        _report_crash(exc, sys.argv)
+        raise
 
 
 def run_pipeline_cli(argv):

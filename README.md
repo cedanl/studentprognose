@@ -94,7 +94,7 @@ Dit model is gebouwd voor **data-analisten bij Nederlandse onderwijsinstellingen
 | | |
 |---|---|
 | **Bring Your Own Data** | Je levert je eigen data aan — er wordt niets extern gedeeld |
-| **Privacy-vriendelijk** | Draait volledig lokaal op je eigen machine |
+| **Privacy-vriendelijk** | Draait volledig lokaal op je eigen machine. Technische foutmeldingen (zonder data) delen met CEDA kan, maar alleen als je daar zelf voor kiest ([meer](https://cedanl.github.io/studentprognose/foutmeldingen/)) |
 | **Open source** | Transparant, aanpasbaar en gratis te gebruiken |
 | **Demodata via init** | Direct uitproberen zonder eigen data — `studentprognose init` downloadt 6 MB demodata (telbestanden, oktobertelling en individuele aanmelddata) op aanvraag |
 

@@ -30,6 +30,7 @@ class PipelineConfig:
     command: str | None = None
     tune_target: str = "regressor"
     institutions: list | None = None
+    error_reporting: str | None = None
 
 
 def _expand_slices(tokens):
@@ -172,6 +173,16 @@ def parse_args(argv):
         help="Genereer interactieve Plotly-dashboards in data/output/visualisations/. Standaard uit.",
     )
 
+    parser.add_argument(
+        "--foutmeldingen",
+        choices=["aan", "uit", "status"],
+        default=None,
+        dest="error_reporting",
+        help="Foutmeldingen delen met CEDA (GlitchTip) voor dit project: 'aan' of "
+             "'uit' slaat je keuze op in configuration.json, 'status' toont de "
+             "huidige keuze. Er wordt nooit data meegestuurd. Standaard uit.",
+    )
+
     args = parser.parse_args(argv[1:])
 
     cfg = PipelineConfig()
@@ -181,6 +192,7 @@ def parse_args(argv):
     cfg.yes = args.yes
     cfg.no_warnings = args.no_warnings
     cfg.dashboard = args.dashboard
+    cfg.error_reporting = args.error_reporting
 
     # Configuration path — load_configuration handles missing files gracefully
     if args.configuration:

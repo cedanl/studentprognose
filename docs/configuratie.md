@@ -57,6 +57,7 @@ Het bestand heeft de onderstaande secties. De kolom **Pas je aan?** geeft aan ho
 | `ensemble_weights` | Zelden | Weegt het individuele en cumulatieve model in het ensemble. |
 | `model_features` | Zelden | Bepaalt welke kolommen als features in de modellen gaan. |
 | `columns` | Zelden | Vertaalt eigen kolomnamen naar de namen die de pipeline verwacht. |
+| `error_reporting` | Via vraag of schakelaar | Of je technische foutmeldingen (zonder data) met CEDA deelt; standaard uit (zie [hieronder](#error_reporting-foutmeldingen-delen)). |
 | `column_roles` | Nee | Interne koppeling van rollen aan kolomnamen; vrijwel nooit aanpassen. |
 
 ## `numerus_fixus`
@@ -176,6 +177,26 @@ De waarde in de demo-configuratie is Radboud-specifiek. **Vervang of maak deze l
 
 !!! tip "In de grafische interface bewerk je deze lijst via een kaart"
     Werk je via de [grafische interface](gui.md), dan biedt de tab **Geavanceerd** een kaart *Uitgesloten van combined-modus* met dezelfde zoekbare opleiding-keuzelijst (Isatcode of vrij getypte naam).
+
+## `error_reporting` — foutmeldingen delen
+
+Of studentprognose bij een crash een technische foutmelding (zonder data) naar CEDA stuurt. Standaard **uit**: er wordt alleen iets verstuurd met `"consent": true`.
+
+```json
+{
+    "error_reporting": {
+        "consent": null
+    }
+}
+```
+
+| Sleutel | Waarde | Betekenis |
+|---|---|---|
+| `consent` | `null` / `true` / `false` | `null` = nog niet gekozen: de CLI vraagt het één keer in een terminal, de GUI zolang er nog geen keuze is. `true` = delen, `false` = niet delen. Alleen `true` verstuurt iets. |
+
+Het ontvangstadres (de DSN) is geen instelling: het staat in de code van studentprognose. Een ander adres komt dus met een nieuwe versie van het pakket, voor alle projecten tegelijk.
+
+Je hoeft dit bestand niet met de hand aan te passen: `studentprognose --foutmeldingen aan|uit` en de schakelaar in de GUI doen het voor je. Voor geautomatiseerde runs zonder terminal zet je `"consent": true` of `false` vooraf zelf in het bestand. Wat er precies wel en niet wordt verstuurd, staat op [Foutmeldingen delen](foutmeldingen.md).
 
 ## Overige secties (referentie)
 

@@ -242,5 +242,8 @@
             "Aantal aanmelders met 1 aanmelding": "Aantal aanmelders met 1 aanmelding",
             "Inschrijvingen": "Inschrijvingen"
         }
+    },
+    "error_reporting": {
+        "consent": null
     }
 }

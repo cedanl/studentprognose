@@ -8,6 +8,7 @@ via :func:`gui.errors.humanize_error`.
 from __future__ import annotations
 
 import asyncio
+import os
 from collections.abc import Callable
 
 from nicegui import ui
@@ -15,6 +16,7 @@ from nicegui import ui
 from gui import theme
 from gui.errors import humanize_error
 from gui.process import locate_cli
+from studentprognose.error_reporting import COMPONENT_ENV
 
 #: Status → (label, kleur, icoon).
 _STATUS = {
@@ -128,6 +130,17 @@ class ProcessPanel:
             self._render_error(str(exc))
             return -1
 
+        # Een project zonder eigen keuze krijgt de GUI-keuze voor foutmeldingen
+        # (#336), ook als er sinds het aanmaken geen pagina opnieuw laadde
+        # (bijv. de demo op de startpagina: init en run in één keer).
+        from gui.components.consent import gui_choice, sync_project_consent
+        from nicegui import app
+
+        sync_project_consent(
+            os.path.join(cwd, "configuration", "configuration.json"),
+            gui_choice(app.storage.general),
+        )
+
         try:
             self._process = await asyncio.create_subprocess_exec(
                 exe,
@@ -136,6 +149,9 @@ class ProcessPanel:
                 stdin=asyncio.subprocess.DEVNULL,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.STDOUT,
+                # Een eventuele foutmelding (alleen met toestemming, #336)
+                # krijgt zo het onderdeel "gui" i.p.v. "cli".
+                env={**os.environ, COMPONENT_ENV: "gui"},
             )
         except OSError as exc:
             self._set_status("failed")
