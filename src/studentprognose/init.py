@@ -96,7 +96,7 @@ def _ask_demo() -> bool:
         return False
     try:
         antwoord = input(
-            "\nWil je demodata downloaden om direct te starten? (6 MB, ~10 sec) [j/n]: "
+            "\nWil je demodata downloaden om direct te starten? (8 MB, ~10 sec) [j/n]: "
         ).strip().lower()
         return antwoord in ("j", "ja", "y", "yes")
     except (EOFError, KeyboardInterrupt):

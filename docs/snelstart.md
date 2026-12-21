@@ -12,10 +12,10 @@ mkdir mijn-prognose && cd mijn-prognose
 studentprognose init
 ```
 
-`init` maakt de mapstructuur en een `configuration/configuration.json` met alle standaardwaarden. Aan het einde vraagt het of je demodata wilt downloaden (6 MB: telbestanden, oktobertelling en individuele aanmelddata):
+`init` maakt de mapstructuur en een `configuration/configuration.json` met alle standaardwaarden. Aan het einde vraagt het of je demodata wilt downloaden (8 MB: telbestanden, oktobertelling en individuele aanmelddata):
 
 ```
-Wil je demodata downloaden om direct te starten? (6 MB, ~10 sec) [j/n]: j
+Wil je demodata downloaden om direct te starten? (8 MB, ~10 sec) [j/n]: j
   Downloaden...
   demo-data.zip: 5.60MB [00:08, 700kB/s]
   Uitpakken...

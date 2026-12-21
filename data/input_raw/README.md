@@ -8,7 +8,7 @@ De meegeleverde bestanden bevatten **synthetische demodata**.
 
 | Bestand | Bron | Beschrijving |
 |---------|------|-------------|
-| `telbestanden/telbestandY{jaar}W{week}.csv` | Studielink | Wekelijkse telbestanden met cumulatieve vooraanmeldingen per opleiding |
+| `telbestanden/telbestand_sl_{datum}_v{volgnummer}_{jaar}.csv` | Studielink | Wekelijkse telbestanden met cumulatieve vooraanmeldingen per opleiding, collegejaar 2020 t/m 2026, week 40 t/m week 38 (aangevuld met `scripts/extend_demo_data.py`) |
 | `oktober_bestand.xlsx` | Eigen levering instelling (telbestand studenten) | Werkelijke inschrijvingen per opleiding/herkomst/jaar (ground truth) |
 | `individuele_aanmelddata.csv` | SIS / datawarehouse instelling | Per-student aanmeldingen met persoonskenmerken |
 

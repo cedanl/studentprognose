@@ -66,7 +66,7 @@ studentprognose init           # mapstructuur aanmaken + demodata downloaden (op
 studentprognose -y 2024 -w 6   # eerste prognose op demodata (CWF-model, de standaard)
 ```
 
-Je krijgt per opleiding een verwachte instroom, een bandbreedte (95%-predictie-interval) en een betrouwbaarheidslabel (Groen/Oranje/Rood). `init` vraagt of je demodata wilt downloaden (6 MB) zodat je direct kunt starten. Kies `n` als je meteen je eigen data wilt gebruiken.
+Je krijgt per opleiding een verwachte instroom, een bandbreedte (95%-predictie-interval) en een betrouwbaarheidslabel (Groen/Oranje/Rood). `init` vraagt of je demodata wilt downloaden (8 MB) zodat je direct kunt starten. Kies `n` als je meteen je eigen data wilt gebruiken.
 
 Voor geautomatiseerde runs (cron, taakplanner) — sla de interactieve prompt over:
 
@@ -96,7 +96,7 @@ Dit model is gebouwd voor **data-analisten bij Nederlandse onderwijsinstellingen
 | **Bring Your Own Data** | Je levert je eigen data aan — er wordt niets extern gedeeld |
 | **Privacy-vriendelijk** | Draait volledig lokaal op je eigen machine. Technische foutmeldingen (zonder data) delen met CEDA kan, maar alleen als je daar zelf voor kiest ([meer](https://cedanl.github.io/studentprognose/foutmeldingen/)) |
 | **Open source** | Transparant, aanpasbaar en gratis te gebruiken |
-| **Demodata via init** | Direct uitproberen zonder eigen data — `studentprognose init` downloadt 6 MB demodata (telbestanden, oktobertelling en individuele aanmelddata) op aanvraag |
+| **Demodata via init** | Direct uitproberen zonder eigen data — `studentprognose init` downloadt 8 MB demodata (telbestanden, oktobertelling en individuele aanmelddata) op aanvraag |
 
 ---
 
