@@ -81,6 +81,15 @@ Pas dit aan als:
 
 Ongeldige waarden (`0`, negatieve getallen, niet-gehele getallen) leiden tot een configuratiefout en stoppen de pipeline direct.
 
+!!! note "Begrenzen vanuit de omgeving: `STUDENTPROGNOSE_MAX_CPU`"
+    Staat de omgevingsvariabele `STUDENTPROGNOSE_MAX_CPU` op een positief geheel
+    getal, dan gebruikt de pipeline nooit meer cores dan dat, ook niet als
+    `cpu_count` hoger is of op `null` staat. Dit is bedoeld voor een gedeelde
+    server: de [gehoste versie van de interface](gui.md#gehoste-versie-webapp)
+    zet hem per run (instelling `STUDENTPROGNOSE_GUI_THREADS_PER_RUN`), zodat
+    runs die tegelijk draaien niet allemaal alle cores opeisen. Een ongeldige
+    waarde wordt genegeerd.
+
 ## `model_config` — modelparameters
 
 ### `status_mapping`

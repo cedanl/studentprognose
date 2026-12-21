@@ -105,7 +105,7 @@ Welk model op jouw data het kleinst fout heeft, is vooraf niet te zeggen: het cu
 - **Uitzonderlijke jaren in de historie** (bijv. een coronajaar). Geef die een lager gewicht met `cwf_params.year_weight_overrides`, bijvoorbeeld `{"2021": 0.5}`.
 
 !!! warning "Demodata"
-    De meegeleverde demodata is synthetisch: inschrijvingen zijn daar altijd 0 en vooraanmelders lopen na week 20 kunstmatig terug. Late weken geven op de demodata daardoor slechte prognoses. Op echte telbestanden doet dit zich niet voor.
+    De meegeleverde demodata is synthetisch: elke opleiding loopt van week 40 t/m week 38. De aantallen vóór de eerste stand van 21 aanmeldingen zijn teruggerekend. Na 1 mei dalen de openstaande aanmeldingen geleidelijk naar 0, omdat ze worden omgezet in inschrijvingen. Die inschrijvingen staan niet in de demodata. Verder in de zomer worden de prognoses en intervallen op de demodata daarom steeds minder betrouwbaar. Groene labels verschijnen vanaf ongeveer week 16. Trek uit de prestaties op de demodata geen conclusies over je eigen data.
 
 ## Relatie tot andere modellen
 

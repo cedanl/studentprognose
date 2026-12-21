@@ -7,14 +7,15 @@ JSON:        directe bewerking voor experts.
 
 from __future__ import annotations
 
-import csv
+import asyncio
 import glob
 import json
 import os
 
+import pandas as pd
 from nicegui import ui
 
-from gui import config_io, filtering_io, nav, theme
+from gui import config_io, filtering_io, hosting, nav, theme
 from gui.components.layout import page_shell
 from gui.components.states import empty_state, error_banner, section_title
 from gui.data_upload import scan_data_year_bounds, selectable_exclusion_years
@@ -59,16 +60,12 @@ def _load_brincodes(project_dir: str) -> list[str]:
     codes: set[str] = set()
     for path in glob.glob(os.path.join(tel_dir, "*.csv")):
         try:
-            with open(path, newline="", encoding="utf-8") as fh:
-                reader = csv.DictReader(fh)
-                if "Brincode" not in (reader.fieldnames or []):
-                    continue
-                for row in reader:
-                    code = row.get("Brincode", "").strip()
-                    if code:
-                        codes.add(code)
-        except (OSError, csv.Error, UnicodeDecodeError):
+            # Alleen deze kolom lezen: bij honderden bestanden scheelt dat seconden.
+            frame = pd.read_csv(path, usecols=["Brincode"], dtype=str)
+        except (OSError, ValueError):  # onleesbaar, leeg of zonder Brincode
             continue
+        codes.update(c.strip() for c in frame["Brincode"].dropna().unique())
+    codes.discard("")
     return sorted(codes)
 
 
@@ -214,8 +211,8 @@ def create() -> None:
     """Registreer de route ``/config``."""
     nav.register_route("/config")
 
-    @ui.page("/config")
-    def config_page() -> None:
+    @ui.page("/config", response_timeout=60)
+    async def config_page() -> None:
         with page_shell(active="/config", title="Configuratie"):
             section_title("Configuratie", "Pas de model- en pipelineparameters aan.")
             if not STATE.is_initialised:
@@ -227,23 +224,30 @@ def create() -> None:
                     on_action=lambda: ui.navigate.to("/wizard"),
                 )
                 return
-            _ConfigView(STATE.config_path)
+            # De telbestanden lezen kan seconden duren. In een aparte thread
+            # blijft de server intussen reageren; anders verliest de browser de
+            # verbinding en springt hij terug naar de vorige pagina.
+            view = await asyncio.to_thread(_ConfigView, STATE.config_path)
+            view.render()
 
 
 class _ConfigView:
-    """Drie-tabbladen configuratie-editor: Basis · Geavanceerd · JSON."""
+    """Drie-tabbladen configuratie-editor: Basis · Geavanceerd · JSON.
+
+    De constructor leest alleen bestanden en maakt geen UI-elementen, zodat hij
+    in een aparte thread kan draaien; :meth:`render` tekent daarna de pagina.
+    """
 
     def __init__(self, path: str) -> None:
         self._path = path
         #: Generatieteller voor de debounced auto-save (zie :meth:`_mark_dirty`).
         self._dirty_gen = 0
+        #: Melding als de configuratie niet te laden is (getoond in :meth:`render`).
+        self._load_error: str | None = None
         try:
             self._config = config_io.load_config(path)
         except (FileNotFoundError, json.JSONDecodeError) as exc:
-            error_banner(
-                "De configuratie kon niet worden geladen.",
-                f"Controleer het bestand {path}. Details: {exc}",
-            )
+            self._load_error = f"Controleer het bestand {path}. Details: {exc}"
             self._config = {}
             return
         self._nf_rows: list[dict] = [
@@ -266,6 +270,16 @@ class _ConfigView:
         self._student_df = self._load_student_count_df()
         #: {isatcode_str: label} voor de opleiding-dropdowns (filter + numerus fixus).
         self._programme_options = self._build_programme_options()
+        #: Instellingen in de telbestanden, voor de instellingskiezer.
+        self._data_brincodes = _load_brincodes(
+            os.path.dirname(os.path.dirname(path))
+        )
+
+    def render(self) -> None:
+        """Teken de editor, of een foutmelding als de configuratie niet laadde."""
+        if self._load_error is not None:
+            error_banner("De configuratie kon niet worden geladen.", self._load_error)
+            return
         self._build()
 
     # ─── Hoofd-layout ────────────────────────────────────────────────────────
@@ -311,11 +325,7 @@ class _ConfigView:
     def _institution_card(self) -> None:
         current = [str(c) for c in self._config.setdefault("institution_filter", [])]
 
-        try:
-            project_dir = os.path.dirname(os.path.dirname(self._path))
-            data_codes = _load_brincodes(project_dir)
-        except Exception:
-            data_codes = []
+        data_codes = self._data_brincodes
         # Zonder telbestanden: kies uit alle instellingen in de DUO-lijst.
         choice_codes = data_codes or list(load_institution_names())
         # Een code uit de config die niet in de lijst staat, blijft kiesbaar.
@@ -676,7 +686,6 @@ class _ConfigView:
         if not os.path.isfile(path):
             return None
         try:
-            import pandas as pd
             return pd.read_excel(path)
         except (OSError, ValueError):
             return None
@@ -686,22 +695,26 @@ class _ConfigView:
         return self._config.get("column_roles", {}).get("programme", "Croho groepeernaam")
 
     @staticmethod
-    def _read_table(path: str, *, sep: str | None = None):
+    def _read_table(
+        path: str, *, sep: str | None = None, columns: tuple[str, ...] | None = None
+    ):
         """Lees een CSV/XLSX defensief; ``None`` bij ontbreken of leesfout.
 
         Voor CSV's zonder expliciete ``sep`` wordt de scheidingstekens
         automatisch bepaald: telbestanden komen zowel puntkomma-gescheiden
         (legacy Studielink) als komma-gescheiden (SQL-export) voor. We
         proberen beide en kiezen de variant die meer dan één kolom oplevert.
+        Met ``columns`` (alleen samen met ``sep``) worden enkel die kolommen
+        gelezen, voor zover aanwezig.
         """
         if not os.path.isfile(path):
             return None
         try:
-            import pandas as pd
             if path.lower().endswith((".xlsx", ".xls")):
                 return pd.read_excel(path)
             if sep is not None:
-                return pd.read_csv(path, sep=sep)
+                usecols = None if columns is None else (lambda c: c in columns)
+                return pd.read_csv(path, sep=sep, usecols=usecols)
             best = None
             for candidate in (";", ","):
                 try:
@@ -725,7 +738,6 @@ class _ConfigView:
         """
         if not os.path.isfile(path):
             return ";"
-        import pandas as pd
         best_sep, best_cols = ";", 0
         for candidate in (";", ","):
             try:
@@ -769,7 +781,7 @@ class _ConfigView:
         def _harvest(df, code_col: str, name_col: str | None) -> None:
             if df is None or code_col not in df.columns:
                 return
-            codes.extend(df[code_col].dropna().tolist())
+            codes.extend(df[code_col].dropna().unique().tolist())
             if name_col and name_col in df.columns:
                 for key, name in filtering_io.programme_name_map(
                     df, code_col=code_col, name_col=name_col
@@ -791,7 +803,13 @@ class _ConfigView:
         tel_paths = sorted(glob.glob(os.path.join(raw_dir, "telbestanden", "*.csv")))
         tel_sep = self._detect_csv_sep(tel_paths[0]) if tel_paths else ";"
         for path in tel_paths:
-            _harvest(self._read_table(path, sep=tel_sep), "Isatcode", "Groepeernaam")
+            _harvest(
+                self._read_table(
+                    path, sep=tel_sep, columns=("Isatcode", "Groepeernaam")
+                ),
+                "Isatcode",
+                "Groepeernaam",
+            )
         # 3. 1cijferho — bewerkt, met naam.
         _harvest(
             self._read_table(
@@ -818,6 +836,9 @@ class _ConfigView:
         path = self._config.get("paths", {}).get("path_programme_names", "") or ""
         if path and not os.path.isabs(path):
             path = os.path.join(project, path)
+        # Gehost (#350): nooit een bestand buiten het eigen project lezen.
+        if path and STATE.root is not None and not hosting.is_within(path, project):
+            return ""
         return path
 
     def _filtering_section(self) -> None:

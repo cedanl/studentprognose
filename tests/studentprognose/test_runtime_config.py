@@ -52,6 +52,21 @@ class TestGetCpuCount:
         assert capsys.readouterr().out == ""
 
 
+    def test_env_cap_limits_cpu_count(self, monkeypatch):
+        # Gedeelde server (#350): STUDENTPROGNOSE_MAX_CPU begrenst per run.
+        monkeypatch.setenv("STUDENTPROGNOSE_MAX_CPU", "2")
+        with patch("studentprognose.config.os.cpu_count", return_value=8):
+            assert get_cpu_count({}) == 2
+            assert get_cpu_count({"runtime": {"cpu_count": 6}}) == 2
+            assert get_cpu_count({"runtime": {"cpu_count": 1}}) == 1
+
+    @pytest.mark.parametrize("value", ["", "0", "-1", "veel"])
+    def test_invalid_env_cap_is_ignored(self, monkeypatch, value):
+        monkeypatch.setenv("STUDENTPROGNOSE_MAX_CPU", value)
+        with patch("studentprognose.config.os.cpu_count", return_value=8):
+            assert get_cpu_count({}) == 8
+
+
 # ---------------------------------------------------------------------------
 # load_configuration — runtime validation + one-time cap
 # ---------------------------------------------------------------------------

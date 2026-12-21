@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import datetime
 
-from nicegui import app, ui
+from nicegui import ui
 
 from gui import config_io, nav, process, theme, tracks
 from gui.components import train_test_viz as tvz
@@ -17,7 +17,7 @@ from gui.components.log_stream import ProcessPanel
 from gui.components.progress_card import ProgressCard
 from gui.components.states import empty_state, section_title
 from gui.data_upload import DataYearBounds, scan_data_year_bounds
-from gui.state import STATE
+from gui.state import STATE, user_settings
 from studentprognose.data.institution_names import institution_label
 
 #: Sleutel waaronder de laatst gebruikte parameters bewaard worden.
@@ -72,14 +72,14 @@ def stored_wizard_mode() -> str | None:
         Wizardmodus (``cumulative``/``individual``/``both``/``cwf``) of
         ``None`` als er nog niets is opgeslagen.
     """
-    stored = app.storage.general.get(_STORAGE_KEY, {})
+    stored = user_settings().get(_STORAGE_KEY, {})
     return _DATASET_TO_WIZARD_MODE.get(stored.get("dataset"))
 
 
 def remember_wizard_mode(mode: str) -> None:
     """Neem een in de wizard gekozen modus over als dataset op Uitvoeren.
 
-    De Uitvoeren-pagina bewaart zijn instellingen in ``app.storage.general``
+    De Uitvoeren-pagina bewaart zijn instellingen in ``user_settings()``
     (blijft bestaan over herstarts). Zonder deze koppeling zou een expliciete
     modusklik in de wizard genegeerd worden zodra er al eens is gedraaid.
 
@@ -89,9 +89,11 @@ def remember_wizard_mode(mode: str) -> None:
     dataset = _WIZARD_MODE_TO_DATASET.get(mode)
     if dataset is None:
         return
-    stored = dict(app.storage.general.get(_STORAGE_KEY, {}))
+    stored = dict(user_settings().get(_STORAGE_KEY, {}))
+    if stored.get("dataset") == dataset:
+        return  # niets gewijzigd: niet opnieuw wegschrijven
     stored["dataset"] = dataset
-    app.storage.general[_STORAGE_KEY] = stored
+    user_settings()[_STORAGE_KEY] = stored
 
 
 # ---------------------------------------------------------------------------
@@ -191,7 +193,7 @@ class _RunView:
             else self._forecast_years[-1]
         )
 
-        stored = dict(app.storage.general.get(_STORAGE_KEY, {}))
+        stored = dict(user_settings().get(_STORAGE_KEY, {}))
 
         # Achterwaartse compatibiliteit: years was vroeger een string.
         raw_years = stored.get("years", [self._default_year])
@@ -211,7 +213,7 @@ class _RunView:
 
         # Als er nog geen opgeslagen instellingen zijn maar de wizard heeft een
         # modus gekozen, gebruik die als standaard voor de dataset-dropdown.
-        if not app.storage.general.get(_STORAGE_KEY):
+        if not user_settings().get(_STORAGE_KEY):
             wizard_mode = getattr(STATE, "wizard_mode", None)
             if wizard_mode:
                 self._settings["dataset"] = _WIZARD_MODE_TO_DATASET.get(
@@ -696,7 +698,7 @@ class _RunView:
     # ── Persistentie ─────────────────────────────────────────────────────────
 
     def _persist(self) -> None:
-        app.storage.general[_STORAGE_KEY] = {
+        user_settings()[_STORAGE_KEY] = {
             "dataset": self._dataset.value,
             "years": list(self._years.value or []),
             "weeks": self._weeks.value or "",

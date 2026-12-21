@@ -83,34 +83,28 @@ def test_build_run_args_cwf():
 
 
 def test_wizard_mode_choice_overrides_stored_run_dataset(monkeypatch):
-    from types import SimpleNamespace
-
     from gui.pages import run
 
-    fake_app = SimpleNamespace(storage=SimpleNamespace(general={
-        "run_settings": {"dataset": "Cumulatief", "weeks": "16"}
-    }))
-    monkeypatch.setattr(run, "app", fake_app)
+    store = {"run_settings": {"dataset": "Cumulatief", "weeks": "16"}}
+    monkeypatch.setattr(run, "user_settings", lambda: store)
     run.remember_wizard_mode("cwf")
-    assert fake_app.storage.general["run_settings"] == {"dataset": "CWF", "weeks": "16"}
+    assert store["run_settings"] == {"dataset": "CWF", "weeks": "16"}
     run.remember_wizard_mode("onbekend")
-    assert fake_app.storage.general["run_settings"]["dataset"] == "CWF"
+    assert store["run_settings"]["dataset"] == "CWF"
 
 
 def test_stored_wizard_mode_follows_run_dataset(monkeypatch):
     """Wizard en Uitvoeren delen één keuze: de opgeslagen dataset."""
-    from types import SimpleNamespace
-
     from gui.pages import run
 
-    fake_app = SimpleNamespace(storage=SimpleNamespace(general={}))
-    monkeypatch.setattr(run, "app", fake_app)
+    store: dict = {}
+    monkeypatch.setattr(run, "user_settings", lambda: store)
     assert run.stored_wizard_mode() is None
 
     run.remember_wizard_mode("cwf")
     assert run.stored_wizard_mode() == "cwf"
 
-    fake_app.storage.general["run_settings"] = {"dataset": "Beide"}
+    store["run_settings"] = {"dataset": "Beide"}
     assert run.stored_wizard_mode() == "both"
 
 

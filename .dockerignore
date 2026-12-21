@@ -1,0 +1,22 @@
+# Alleen wat het image nodig heeft: pyproject, uv.lock, README, src/ en gui/.
+.git
+.github
+.venv
+.nicegui
+.pytest_cache
+**/__pycache__
+**/*.pyc
+data
+docs
+site
+dist
+tests
+scripts
+notebooks
+presentaties
+tmp
+*.xlsx
+*.csv
+.env
+.env.*
+users.txt

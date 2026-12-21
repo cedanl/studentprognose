@@ -7,7 +7,9 @@ Pure logica (geen NiceGUI) zodat de validatie getest kan worden. De editor-UI
 from __future__ import annotations
 
 import json
+import os
 
+from gui import hosting
 from studentprognose.config import cwf_params_errors, load_defaults
 from studentprognose.models import (
     CLASSIFIER_REGISTRY,
@@ -43,7 +45,20 @@ def load_config(path: str) -> dict:
 
 
 def save_config(path: str, config: dict) -> None:
-    """Schrijf de configuratie als nette, ingesprongen JSON (UTF-8, 4 spaties)."""
+    """Schrijf de configuratie als nette, ingesprongen JSON (UTF-8, 4 spaties).
+
+    Raises:
+        PermissionError: In hostmodus (#350), als een pad buiten het project
+            wijst. Zo kan een configuratie ook niet tijdens het starten van een
+            run nog naar bestanden van de server of van anderen gaan verwijzen.
+    """
+    if hosting.is_hosted():
+        project = os.path.dirname(os.path.dirname(os.path.abspath(path)))
+        outside = hosting.config_paths_outside(config, project)
+        if outside:
+            raise PermissionError(
+                "deze paden liggen buiten je project: " + "; ".join(outside)
+            )
     with open(path, "w", encoding="utf-8") as f:
         json.dump(config, f, ensure_ascii=False, indent=4)
         f.write("\n")

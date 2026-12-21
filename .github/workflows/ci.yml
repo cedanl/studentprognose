@@ -12,3 +12,6 @@ jobs:
 
   smoke:
     uses: ./.github/workflows/package-smoke-test.yml
+
+  container:
+    uses: ./.github/workflows/container.yml

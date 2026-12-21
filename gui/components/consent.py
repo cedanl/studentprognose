@@ -10,7 +10,9 @@ opent de uitleg opnieuw.
 Waar de keuze staat:
 
 * **GUI-breed** in ``app.storage.general`` (blijft bewaard over herstarts),
-  als stand van de schakelaar en voor projecten zonder eigen keuze.
+  als stand van de schakelaar en voor projecten zonder eigen keuze. In de
+  gehoste versie (#350) is dit per gebruiker: elke gebruiker kiest zelf
+  (zie :func:`gui.state.user_settings`).
 * **Per project** in ``error_reporting.consent`` van ``configuration.json``,
   gedeeld met de CLI. Dit is de waarde die het verzenden bepaalt. Opent of
   draait de GUI een project zonder keuze, dan wordt de GUI-keuze daarheen
@@ -29,7 +31,8 @@ from collections.abc import Callable
 from nicegui import app, ui
 
 from gui import theme
-from gui.state import STATE
+from gui.components.connection import run_once_connected
+from gui.state import STATE, NoActiveUserError, user_settings
 from studentprognose.error_reporting import read_consent
 
 #: Sleutel in ``app.storage.general`` voor de GUI-brede keuze.
@@ -109,12 +112,12 @@ def sync_project_consent(config_path: str | None, choice: bool | None) -> bool:
 
 def sync_active_project() -> None:
     """Neem de GUI-keuze over in het actieve project (zie :func:`sync_project_consent`)."""
-    sync_project_consent(STATE.config_path, gui_choice(app.storage.general))
+    sync_project_consent(STATE.config_path, gui_choice(user_settings()))
 
 
 def remember_choice(choice: bool) -> None:
     """Sla een expliciete keuze GUI-breed op (dialoog of schakelaar)."""
-    app.storage.general[STORAGE_KEY] = bool(choice)
+    user_settings()[STORAGE_KEY] = bool(choice)
 
 
 def current_choice(config_path: str | None, storage: dict) -> bool:
@@ -195,8 +198,8 @@ def open_consent_dialog(
             te werken).
     """
     path = STATE.config_path if STATE.is_initialised else None
-    current = current_choice(path, app.storage.general)
-    known = gui_choice(app.storage.general) is not None or (
+    current = current_choice(path, user_settings())
+    known = gui_choice(user_settings()) is not None or (
         path is not None and read_consent(path) is not None
     )
 
@@ -263,7 +266,7 @@ def consent_toggle(active: str) -> None:
     with ui.row().classes("w-full items-center no-wrap gap-1 px-3"):
         ui.icon("bug_report").style("color: #9e9e9e; font-size: 18px;")
         switch = ui.switch(
-            "Foutmeldingen delen", value=current_choice(path, app.storage.general)
+            "Foutmeldingen delen", value=current_choice(path, user_settings())
         ).props("dense color=accent").classes("text-sm").style("color: #757575;")
 
         def _set_switch(choice: bool) -> None:
@@ -296,17 +299,23 @@ def consent_toggle(active: str) -> None:
 
     def _ask_once_per_tab() -> None:
         # Hier is de browser verbonden, dus app.storage.tab is beschikbaar.
-        if should_ask_in_tab(app.storage.general, app.storage.tab):
+        if should_ask_in_tab(user_settings(), app.storage.tab):
             mark_asked_in_tab(app.storage.tab)
             open_consent_dialog(active, at_start=True, on_choice=_set_switch)
 
-    # Via een timer: die gaat pas af als de browser verbonden is (tab-opslag
-    # bestaat pas dan, en een losse HTTP-aanvraag telt zo niet mee).
-    ui.timer(0.1, _ask_once_per_tab, once=True)
+    # Pas als de browser verbonden is: tab-opslag bestaat pas dan, en een losse
+    # HTTP-aanvraag telt zo niet mee.
+    run_once_connected(_ask_once_per_tab)
 
 
 def report_gui_exception(exc: BaseException) -> None:
     """Meld een onverwachte GUI-fout aan GlitchTip (alleen met toestemming)."""
     from studentprognose.error_reporting import report_exception
 
-    report_exception(exc, config_path=STATE.config_path, component="gui")
+    try:
+        config_path = STATE.config_path
+    except NoActiveUserError:
+        # Gehost, buiten een gebruikerssessie: geen project, dus geen
+        # toestemming bekend en niets versturen.
+        config_path = None
+    report_exception(exc, config_path=config_path, component="gui")

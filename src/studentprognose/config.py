@@ -112,11 +112,21 @@ def get_cpu_count(config: dict) -> int:
       or ``1`` when the OS does not report a count (e.g. some
       cgroup-constrained containers).
     - Otherwise: returns the configured integer as-is.
+    - The environment variable ``STUDENTPROGNOSE_MAX_CPU`` (a positive
+      integer), when set, caps the result. A shared server (the hosted GUI,
+      issue #350) uses it so concurrent runs do not compete for all cores.
+      Invalid values are ignored.
     """
     requested = config.get("runtime", {}).get("cpu_count")
-    if requested is None:
-        return os.cpu_count() or 1
-    return requested
+    count = (os.cpu_count() or 1) if requested is None else requested
+    cap = os.environ.get(MAX_CPU_ENV, "").strip()
+    if cap.isdigit() and int(cap) >= 1:
+        return min(count, int(cap))
+    return count
+
+
+#: Omgevingsvariabele die het aantal cores per run begrenst (zie get_cpu_count).
+MAX_CPU_ENV = "STUDENTPROGNOSE_MAX_CPU"
 
 
 def _validate_excluded_data_points(rules, file_path):
