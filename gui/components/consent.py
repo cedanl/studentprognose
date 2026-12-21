@@ -31,6 +31,7 @@ from collections.abc import Callable
 from nicegui import app, ui
 
 from gui import theme
+from gui.components.connection import run_once_connected
 from gui.state import STATE, NoActiveUserError, user_settings
 from studentprognose.error_reporting import read_consent
 
@@ -302,9 +303,9 @@ def consent_toggle(active: str) -> None:
             mark_asked_in_tab(app.storage.tab)
             open_consent_dialog(active, at_start=True, on_choice=_set_switch)
 
-    # Via een timer: die gaat pas af als de browser verbonden is (tab-opslag
-    # bestaat pas dan, en een losse HTTP-aanvraag telt zo niet mee).
-    ui.timer(0.1, _ask_once_per_tab, once=True)
+    # Pas als de browser verbonden is: tab-opslag bestaat pas dan, en een losse
+    # HTTP-aanvraag telt zo niet mee.
+    run_once_connected(_ask_once_per_tab)
 
 
 def report_gui_exception(exc: BaseException) -> None:

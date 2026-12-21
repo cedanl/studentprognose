@@ -18,6 +18,7 @@ from collections.abc import Callable
 from nicegui import ui
 
 from gui import demodata, hosting, nav, theme
+from gui.components.connection import run_once_connected
 from gui.components.file_picker import DirectoryPicker
 from gui.components.layout import page_shell
 from gui.components.log_stream import ProcessPanel
@@ -1308,7 +1309,7 @@ class _WizardView:
             with ui.stepper().props("vertical").classes("w-full") as self._stepper:
                 self._build_step3()
             # Laad reeds aanwezige bestanden zodra de UI gerenderd is.
-            ui.timer(0.05, self._load_existing, once=True)
+            run_once_connected(self._load_existing)
         else:
             with ui.stepper().props("vertical").classes("w-full") as self._stepper:
                 self._build_step1()
@@ -1418,7 +1419,7 @@ class _WizardView:
             self._confirm_path = ui.label().classes("text-sm font-mono opacity-60 mb-2")
             with ui.row().classes("items-center gap-4 flex-wrap"):
                 self._demo_checkbox = ui.checkbox(
-                    "Demo Studielink-data downloaden (≈6 MB, geschikt voor alle modi)",
+                    "Demo Studielink-data downloaden (≈8 MB, geschikt voor alle modi)",
                     value=False,
                 )
             self._demo_progress = ui.linear_progress(value=0.0, show_value=False)
