@@ -175,6 +175,50 @@ def test_forget_and_active_projects(hosted):
     assert state.REGISTRY.active_projects() == set()
 
 
+def test_project_of_absent_user_expires_while_server_keeps_running(hosted):
+    """De bewaartermijn geldt ook zonder herstart van de server."""
+    import time
+
+    from gui import state
+    from gui.state import STATE
+
+    config = hosting.get_config()
+    for name in ("anna", "bob"):
+        hosted["user"] = name
+        STATE.project_dir = _make_project(STATE.root)
+    anna, bob = (state.REGISTRY.for_user(n).project_dir for n in ("anna", "bob"))
+    old = time.time() - 8 * 86400
+    for project in (anna, bob):
+        for dirpath, _dirs, files in os.walk(project, topdown=False):
+            for path in [os.path.join(dirpath, f) for f in files] + [dirpath]:
+                os.utime(path, (old, old))
+    for name in ("anna", "bob"):
+        state.REGISTRY._seen[name] = old
+        state.REGISTRY._marked[name] = (state.REGISTRY._users[name].project_dir, old)
+
+    hosted["user"] = "bob"  # bob opent zijn project weer, zonder iets te wijzigen
+    assert STATE.project_dir == bob
+    # Ook zonder het geheugen (na een herstart) telt dat bezoek mee.
+    assert hosting.cleanup_expired(config.data_dir, 7) == [anna]
+
+    state.REGISTRY.forget_removed([anna])
+    hosted["user"] = "anna"
+    assert STATE.project_dir is None
+
+
+def test_only_recently_used_projects_count_as_active(hosted):
+    import time
+
+    from gui import state
+    from gui.state import STATE
+
+    hosted["user"] = "anna"
+    STATE.project_dir = _make_project(STATE.root)
+    _ = STATE.project_dir
+    assert state.REGISTRY.active_projects(now=time.time() + 60)
+    assert not state.REGISTRY.active_projects(now=time.time() + 2 * 3600)
+
+
 def test_root_guard_also_applies_at_construction(tmp_path):
     root = tmp_path / "root"
     root.mkdir()

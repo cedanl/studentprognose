@@ -151,6 +151,7 @@ def _cleanup_once(config: hosting.HostingConfig) -> None:
         config.data_dir, config.retention_days, keep=REGISTRY.active_projects()
     )
     if removed:
+        REGISTRY.forget_removed(removed)
         logger.info("Bewaartermijn verstreken: %d map(pen) opgeruimd.", len(removed))
 
 

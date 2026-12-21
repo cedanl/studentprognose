@@ -1,0 +1,50 @@
+name: Container
+
+# Bouwt het image van de gehoste GUI en controleert of het start (#350).
+# Er wordt niets gepubliceerd: het image voor het SDP wordt daar gebouwd.
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  container:
+    name: Container bouwen en starten
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Bouw het image
+        run: docker build -t studentprognose-gui .
+
+      - name: Zonder geheime sleutel start de app niet
+        run: |
+          code=0
+          docker run --rm studentprognose-gui || code=$?
+          test "$code" -eq 2
+
+      - name: Start de container
+        run: |
+          docker run -d --name gui -p 8080:8080 -v sp-data:/data \
+            -e STUDENTPROGNOSE_GUI_STORAGE_SECRET="$(openssl rand -hex 32)" \
+            studentprognose-gui
+          for _ in $(seq 30); do
+            curl -fsS http://localhost:8080/healthz && exit 0
+            sleep 2
+          done
+          exit 1
+
+      - name: Controleer de app
+        run: |
+          curl -fsS http://localhost:8080/ | grep -q Studentprognose
+          test "$(docker exec gui id -u)" -ne 0
+          docker exec gui touch /data/schrijftest
+          docker exec gui studentprognose --help > /dev/null
+          docker exec gui python -c "import xgboost, statsforecast"
+
+      - name: Toon de log bij een fout
+        if: failure()
+        run: docker logs gui || true

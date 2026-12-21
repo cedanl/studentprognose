@@ -304,7 +304,7 @@ werkt en kun je **al je data verwijderen**.
   met een **eerder project van jezelf**.
 - **Een upload heeft een maximale grootte** (standaard 100 MB per bestand).
 - **Projecten worden automatisch opgeruimd.** Een project dat je een tijd niet
-  hebt gebruikt (standaard 7 dagen), verwijdert de server, inclusief uploads,
+  hebt geopend of gewijzigd (standaard 7 dagen), verwijdert de server, inclusief uploads,
   uitkomsten en dashboards. Wat je wilt bewaren, download je op de pagina
   **Resultaten** met **Download uitkomsten**: een zip met de Excel-bestanden en
   de dashboards. Met *Mijn data verwijderen* wis je alles meteen zelf.
@@ -327,11 +327,17 @@ verlaat je de rij ook. Je kunt één run
 tegelijk hebben; een tweede run (bijvoorbeeld in een ander tabblad) start pas
 als de eerste klaar is.
 
+Een run mag standaard **30 minuten** duren; wachten in de rij telt niet mee. Zo
+houdt een vastgelopen run de rij niet op. Duurt je run langer, dan stopt hij met
+een melding en blijven je eerdere resultaten staan. Kies dan minder jaren, weken
+of opleidingen, of gebruik de lokale versie: die heeft geen tijdslimiet.
+
 ### Wat er verder anders is
 
 - Je ziet geen paden op de server, alleen de naam van je project.
 - Een run gebruikt alleen bestanden uit je eigen project. Verwijst een pad in de
-  configuratie naar een plek daarbuiten, dan weigert de run met een melding.
+  configuratie naar een plek daarbuiten, dan kun je die configuratie niet
+  opslaan en weigert de run met een melding.
   Gebruik paden die bij je project horen, zoals `data/input/...`.
 - Eerdere runs op de pagina **Resultaten** zijn alleen je eigen runs.
 
@@ -359,6 +365,11 @@ Zonder `STUDENTPROGNOSE_GUI_MODE` draait de app lokaal, precies zoals altijd
 (alleen op `localhost`, zonder inloggen). Ontbreekt in hostmodus een
 verplichte instelling, dan start de app niet en meldt hij wat er mist.
 
+!!! warning "Draai één exemplaar"
+    De wachtrij en de actieve projecten staan in het geheugen van de app. Draai
+    daarom precies één container (op Kubernetes: één replica), niet meerdere
+    naast elkaar.
+
 ### Instellingen
 
 | Variabele | Standaard | Betekenis |
@@ -372,6 +383,7 @@ verplichte instelling, dan start de app niet en meldt hij wat er mist.
 | `STUDENTPROGNOSE_GUI_PROXY_SECRET` | — | Geheim dat de proxy meestuurt in `X-Studentprognose-Proxy-Secret` (bij `header`, sterk aangeraden). |
 | `STUDENTPROGNOSE_GUI_MAX_RUNS` | helft van de kernen | Maximum aantal runs tegelijk; de rest wacht. |
 | `STUDENTPROGNOSE_GUI_THREADS_PER_RUN` | — | Maximum aantal rekenkernen per run. |
+| `STUDENTPROGNOSE_GUI_RUN_TIMEOUT_MINUTES` | `30` | Maximale duur van één run in minuten, zonder de wachttijd in de rij. Voor een workshop met alleen demodata is `5` genoeg. |
 | `STUDENTPROGNOSE_GUI_RETENTION_DAYS` | `7` | Bewaartermijn van ongebruikte projecten in dagen. |
 | `STUDENTPROGNOSE_GUI_MAX_UPLOAD_MB` | `100` | Maximale grootte van één upload. |
 | `STUDENTPROGNOSE_GUI_SESSION_HOURS` | `none`: bewaartermijn × 24; anders `12` | Bij `none`: hoe lang een werkruimte na het laatste bezoek aan de browser gekoppeld blijft. Bij `password`: geldigheid van een inlogsessie. |

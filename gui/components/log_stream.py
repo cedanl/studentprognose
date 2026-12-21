@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import signal
 from collections.abc import Callable
 
 from nicegui import ui
@@ -18,6 +19,9 @@ from gui.errors import humanize_error
 from gui.process import locate_cli
 from gui.run_queue import UserBusyError, get_queue
 from studentprognose.error_reporting import COMPONENT_ENV
+
+#: Zo lang (seconden) krijgt een run om zelf te stoppen voordat hij wordt afgebroken.
+_KILL_GRACE_S = 10
 
 #: Status → (label, kleur, icoon).
 _STATUS = {
@@ -51,6 +55,7 @@ class ProcessPanel:
         self._show_status = show_status
         self._process: asyncio.subprocess.Process | None = None
         self._stopped = False
+        self._timed_out = False
         # Gezet tijdens het wachten in de rij (hostmodus): stop() breekt dan
         # het wachten af in plaats van een proces te beëindigen.
         self._cancel_wait: asyncio.Event | None = None
@@ -103,9 +108,30 @@ class ProcessPanel:
             return
         if self._process is not None and self._process.returncode is None:
             self._stopped = True
-            self._process.terminate()
+            self._terminate()
             if self._log is not None:
                 self._log.push("— gestopt door gebruiker —")
+
+    def _terminate(self) -> None:
+        """Vraag het proces te stoppen; breek het af als dat niet snel gebeurt."""
+        process = self._process
+        if process is None:
+            return
+        _signal_process(process, force=False)
+        if hosting.is_hosted():
+            # Een vastgelopen run mag zijn plek in de wachtrij niet bezet houden.
+            asyncio.get_running_loop().call_later(
+                _KILL_GRACE_S, _signal_process, process, True
+            )
+
+    def _on_timeout(self) -> None:
+        """De run duurt langer dan de tijdslimiet (hostmodus).
+
+        Ook als het hoofdproces al klaar is maar een werker de uitvoer nog
+        openhoudt: dan is de run voor de wachtrij nog niet afgelopen.
+        """
+        self._timed_out = True
+        self._terminate()
 
     async def run(
         self,
@@ -139,6 +165,7 @@ class ProcessPanel:
             self._log.clear()
         self._all_lines = []
         self._stopped = False
+        self._timed_out = False
         self._set_status("running")
 
         try:
@@ -171,6 +198,14 @@ class ProcessPanel:
                     return -1
 
         try:
+            if owner is not None:
+                # Opnieuw controleren: tijdens het wachten in de rij kan de
+                # configuratie zijn aangepast.
+                refusal = _hosted_refusal(cwd)
+                if refusal is not None:
+                    self._set_status("failed")
+                    self._render_error_banner(*refusal)
+                    return -1
             # Een project zonder eigen keuze krijgt de GUI-keuze voor
             # foutmeldingen (#336), ook als er sinds het aanmaken geen pagina
             # opnieuw laadde (bijv. de demo: init en run in één keer). Binnen
@@ -264,32 +299,44 @@ class ProcessPanel:
                 # In hostmodus zonder de hostinstellingen (geheimen) en met
                 # een begrensd aantal rekenkernen per run (#350).
                 env={**hosting.subprocess_env(), COMPONENT_ENV: "gui"},
+                # Eigen procesgroep, zodat stoppen ook de parallelle werkers
+                # van de pipeline beëindigt (genegeerd op Windows).
+                start_new_session=hosting.is_hosted(),
             )
         except OSError as exc:
             self._set_status("failed")
             self._render_error(str(exc))
             return -1
 
-        assert self._process.stdout is not None
-        tail: list[str] = []
-        async for raw in self._process.stdout:
-            line = raw.decode("utf-8", errors="replace").rstrip("\n")
-            if self._log is not None:
-                self._log.push(line)
-            self._all_lines.append(line)
-            tail.append(line)
-            if on_line is not None:
-                on_line(line)
-            if len(tail) > 40:
-                tail.pop(0)
-
-        returncode = await self._process.wait()
+        minutes = hosting.get_config().run_timeout_minutes
+        timer = (
+            asyncio.get_running_loop().call_later(minutes * 60, self._on_timeout)
+            if minutes is not None
+            else None
+        )
+        try:
+            tail = await self._stream_output(self._process, on_line)
+            returncode = await self._process.wait()
+        finally:
+            if timer is not None:
+                timer.cancel()
+            if hosting.is_hosted() and self._process.returncode is None:
+                # Afgebroken door een fout: de plek in de rij komt zo vrij, dus
+                # het proces mag niet onzichtbaar doorrekenen.
+                self._terminate()
 
         if returncode == 0:
             self._set_status("success")
             self._render_overridden_problems()
             if on_success is not None:
                 on_success()
+        elif self._timed_out:
+            self._set_status("failed")
+            self._render_error_banner(
+                f"De run duurde langer dan {minutes} minuten en is gestopt.",
+                "Probeer het met minder jaren, weken of opleidingen. De "
+                "resultaten van je vorige geslaagde run zijn ongewijzigd.",
+            )
         elif self._stopped:
             # Bewust gestopt is geen fout: zeg dat ook zo, en dat er niets
             # verloren is gegaan (#322).
@@ -305,6 +352,26 @@ class ProcessPanel:
             self._set_status("failed")
             self._render_error("\n".join(tail))
         return returncode
+
+    async def _stream_output(
+        self,
+        process: asyncio.subprocess.Process,
+        on_line: Callable[[str], None] | None,
+    ) -> list[str]:
+        """Toon de uitvoer van het proces en geef de laatste regels terug."""
+        assert process.stdout is not None
+        tail: list[str] = []
+        async for raw in process.stdout:
+            line = raw.decode("utf-8", errors="replace").rstrip("\n")
+            if self._log is not None:
+                self._log.push(line)
+            self._all_lines.append(line)
+            tail.append(line)
+            if on_line is not None:
+                on_line(line)
+            if len(tail) > 40:
+                tail.pop(0)
+        return tail
 
     def _render_overridden_problems(self) -> None:
         """Toon validatieproblemen die door ``--yes`` niet tot een stop leidden.
@@ -338,6 +405,21 @@ class ProcessPanel:
 
         with self._error_slot:
             error_banner(message, hint)
+
+
+def _signal_process(process: asyncio.subprocess.Process, force: bool) -> None:
+    """Stop een run (hostmodus op POSIX: de hele procesgroep).
+
+    De groep kan nog werkers bevatten als het hoofdproces al klaar is; die
+    houden de uitvoer open. Daarom telt hier de groep, niet het hoofdproces.
+    """
+    try:
+        if hosting.is_hosted() and os.name == "posix":
+            os.killpg(process.pid, signal.SIGKILL if force else signal.SIGTERM)
+        elif process.returncode is None:
+            process.kill() if force else process.terminate()
+    except ProcessLookupError:
+        pass  # al gestopt
 
 
 def _hosted_refusal(cwd: str) -> tuple[str, str | None] | None:

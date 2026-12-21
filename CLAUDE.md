@@ -114,7 +114,7 @@ uv run mkdocs build
 | Unit | `tests/studentprognose/test_strategies.py` | Strategie-contracten (preprocess return types) |
 | Integratie | `scripts/test_package.sh` | Volledige pipeline met demodata, exitcode 0 |
 
-CI draait alle unit tests + smoke test bij elke push en PR naar `main` (zie `.github/workflows/`).
+CI draait alle unit tests, de smoke test en een containerbuild (`Dockerfile`) bij elke push en PR naar `main` (zie `.github/workflows/`).
 
 ### Wanneer schrijf je een test?
 

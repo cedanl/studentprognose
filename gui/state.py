@@ -15,6 +15,7 @@ from __future__ import annotations
 import glob
 import os
 import threading
+import time
 from collections.abc import MutableMapping
 from dataclasses import dataclass
 
@@ -120,6 +121,11 @@ _SETTINGS_KEY = "active_state"
 #: Boven dit aantal states in het geheugen worden states zonder project vergeten.
 MAX_CACHED_STATES = 5000
 
+#: Hoe vaak (seconden) het laatste gebruik van een project op schijf komt.
+MARK_USED_INTERVAL_S = 600
+#: Zo lang (seconden) na het laatste gebruik geldt een project als actief.
+ACTIVE_WINDOW_S = 3600
+
 
 class _StateRegistry:
     """Houdt de state per gebruiker bij (lokaal: één state)."""
@@ -127,6 +133,9 @@ class _StateRegistry:
     def __init__(self) -> None:
         self._local = AppState()
         self._users: dict[str, AppState] = {}
+        #: Laatste gebruik per gebruiker, en wanneer dat op schijf is gezet.
+        self._seen: dict[str, float] = {}
+        self._marked: dict[str, tuple[str, float]] = {}
         self._lock = threading.Lock()
 
     def for_user(self, username: str | None) -> AppState:
@@ -144,7 +153,22 @@ class _StateRegistry:
                     self._evict_idle()
                 state = self._restore(username)
                 self._users[username] = state
+            self._note_use(username, state)
             return state
+
+    def _note_use(self, username: str, state: AppState) -> None:
+        """Houd het laatste gebruik bij, voor de bewaartermijn (met lock)."""
+        now = time.time()
+        self._seen[username] = now
+        project = state.project_dir
+        if project is None:
+            return
+        marked_project, marked_at = self._marked.get(username, ("", 0.0))
+        if marked_project != project or now - marked_at >= MARK_USED_INTERVAL_S:
+            from gui import hosting
+
+            hosting.mark_project_used(project)
+            self._marked[username] = (project, now)
 
     def _evict_idle(self) -> None:
         """Vergeet states zonder actief project (die zijn uit opslag te herstellen).
@@ -153,7 +177,12 @@ class _StateRegistry:
         geheugen begrensd, ook als heel veel browsers alleen de startpagina openen.
         """
         for name in [n for n, st in self._users.items() if st.project_dir is None]:
-            del self._users[name]
+            self._drop(name)
+
+    def _drop(self, username: str) -> None:
+        self._users.pop(username, None)
+        self._seen.pop(username, None)
+        self._marked.pop(username, None)
 
     @staticmethod
     def _restore(username: str) -> AppState:
@@ -175,12 +204,28 @@ class _StateRegistry:
     def forget(self, username: str) -> None:
         """Vergeet de state van een gebruiker (bijv. na het verwijderen van de data)."""
         with self._lock:
-            self._users.pop(username, None)
+            self._drop(username)
 
-    def active_projects(self) -> set[str]:
-        """Projectmappen die nu bij een gebruiker actief zijn (niet opruimen)."""
+    def active_projects(self, now: float | None = None) -> set[str]:
+        """Projectmappen die het afgelopen uur zijn gebruikt (niet opruimen).
+
+        Alleen "staat nog in het geheugen" is niet genoeg: dan zou een project
+        van iemand die nooit terugkomt blijven staan zolang de server draait.
+        """
+        now = time.time() if now is None else now
         with self._lock:
-            return {s.project_dir for s in self._users.values() if s.project_dir}
+            return {
+                state.project_dir
+                for name, state in self._users.items()
+                if state.project_dir and now - self._seen.get(name, 0.0) < ACTIVE_WINDOW_S
+            }
+
+    def forget_removed(self, removed: list[str]) -> None:
+        """Vergeet states waarvan het actieve project net is opgeruimd."""
+        gone = set(removed)
+        with self._lock:
+            for name in [n for n, s in self._users.items() if s.project_dir in gone]:
+                self._drop(name)
 
 
 REGISTRY = _StateRegistry()

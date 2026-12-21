@@ -456,3 +456,40 @@ def test_obtain_demo_data_from_local_zip(tmp_path, monkeypatch):
     )
     files = demodata.obtain_demo_data(str(tmp_path / "p"), local_zip=str(source))
     assert files == ["telbestanden/telbestand_2024_06.csv"]
+
+
+# ── Tijdslimiet en configuratie opslaan ──────────────────────────────────────
+
+
+def test_run_timeout_only_hosted_and_configurable(tmp_path):
+    assert hosting.load_hosting_config({}).run_timeout_minutes is None
+    assert hosting.load_hosting_config(_hosted_env(tmp_path)).run_timeout_minutes == 30
+    env = _hosted_env(tmp_path, **{hosting.ENV_RUN_TIMEOUT_MINUTES: "5"})
+    assert hosting.load_hosting_config(env).run_timeout_minutes == 5
+    env[hosting.ENV_RUN_TIMEOUT_MINUTES] = "0"
+    with pytest.raises(hosting.HostingConfigError):
+        hosting.load_hosting_config(env)
+
+
+def test_hosted_config_with_path_outside_project_is_not_saved(hosted, tmp_path):
+    from gui import config_io
+
+    path = tmp_path / "project" / "configuration" / "configuration.json"
+    path.parent.mkdir(parents=True)
+    config_io.save_config(str(path), {"paths": {"path_cumulative": "data/x.csv"}})
+    before = path.read_text(encoding="utf-8")
+    with pytest.raises(PermissionError):
+        config_io.save_config(str(path), {"paths": {"path_cumulative": "../../x.csv"}})
+    assert path.read_text(encoding="utf-8") == before
+
+
+def test_local_config_may_point_outside_project(tmp_path):
+    from gui import config_io
+
+    hosting.set_config(hosting.HostingConfig())
+    try:
+        path = tmp_path / "configuration.json"
+        config_io.save_config(str(path), {"paths": {"path_cumulative": "/elders/x.csv"}})
+        assert path.exists()
+    finally:
+        hosting.set_config(None)

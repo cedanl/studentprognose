@@ -56,6 +56,7 @@ ENV_PROXY_SECRET = ENV_PREFIX + "PROXY_SECRET"
 ENV_STORAGE_SECRET = ENV_PREFIX + "STORAGE_SECRET"
 ENV_MAX_RUNS = ENV_PREFIX + "MAX_RUNS"
 ENV_THREADS_PER_RUN = ENV_PREFIX + "THREADS_PER_RUN"
+ENV_RUN_TIMEOUT_MINUTES = ENV_PREFIX + "RUN_TIMEOUT_MINUTES"
 ENV_RETENTION_DAYS = ENV_PREFIX + "RETENTION_DAYS"
 ENV_MAX_UPLOAD_MB = ENV_PREFIX + "MAX_UPLOAD_MB"
 ENV_SESSION_HOURS = ENV_PREFIX + "SESSION_HOURS"
@@ -71,6 +72,7 @@ AUTH_METHODS = ("none", "password", "header")
 #: Vaste poort, zodat de gedocumenteerde URL klopt.
 DEFAULT_PORT = 8080
 DEFAULT_RETENTION_DAYS = 7
+DEFAULT_RUN_TIMEOUT_MINUTES = 30
 DEFAULT_MAX_UPLOAD_MB = 100
 DEFAULT_SESSION_HOURS = 12
 DEFAULT_AUTH_HEADER = "X-Forwarded-User"
@@ -100,6 +102,8 @@ class HostingConfig:
         storage_secret: Sleutel voor het ondertekenen van de sessiecookie.
         max_runs: Maximum aantal runs tegelijk (``None`` = onbeperkt).
         threads_per_run: Rekenkernen per run (``None`` = niet begrensd).
+        run_timeout_minutes: Maximale duur van één run in minuten, zonder de
+            wachttijd in de rij (``None`` = geen limiet, zoals lokaal).
         retention_days: Bewaartermijn van projecten in dagen.
         max_upload_mb: Maximale grootte van één upload in MB (``None`` = geen).
         session_hours: Geldigheid van een inlogsessie in uren.
@@ -118,6 +122,7 @@ class HostingConfig:
     storage_secret: str | None = None
     max_runs: int | None = None
     threads_per_run: int | None = None
+    run_timeout_minutes: int | None = None
     retention_days: int = DEFAULT_RETENTION_DAYS
     max_upload_mb: int | None = None
     session_hours: int = DEFAULT_SESSION_HOURS
@@ -224,6 +229,9 @@ def load_hosting_config(environ: Mapping[str, str] | None = None) -> HostingConf
         storage_secret=storage_secret,
         max_runs=_int_env(env, ENV_MAX_RUNS, _default_max_runs(), 1),
         threads_per_run=_int_env(env, ENV_THREADS_PER_RUN, None, 1),
+        run_timeout_minutes=_int_env(
+            env, ENV_RUN_TIMEOUT_MINUTES, DEFAULT_RUN_TIMEOUT_MINUTES, 1
+        ),
         retention_days=retention_days,
         max_upload_mb=max_upload,
         session_hours=session_hours,
@@ -640,6 +648,27 @@ def delete_user_data(username: str) -> None:
     shutil.rmtree(path, ignore_errors=True)
 
 
+#: Leeg bestand in een project; de wijzigingstijd is het laatste gebruik.
+LAST_USED_FILE = ".laatst-gebruikt"
+
+
+def mark_project_used(project_dir: str) -> None:
+    """Leg vast dat een project nu gebruikt wordt (voor de bewaartermijn).
+
+    Op schijf, zodat ook na een herstart bekend is wanneer iemand het project
+    voor het laatst opende. Bestaat het project niet (meer), dan gebeurt er niets.
+    """
+    if not os.path.isdir(project_dir):
+        return
+    path = os.path.join(project_dir, LAST_USED_FILE)
+    try:
+        with open(path, "a", encoding="utf-8"):
+            pass
+        os.utime(path)
+    except OSError:
+        pass  # bijv. volle schijf: de gebruiker mag hier niets van merken
+
+
 def _newest_mtime(path: str) -> float:
     """Meest recente wijzigingstijd van een map of iets daarin."""
     newest = os.path.getmtime(path)
@@ -662,7 +691,8 @@ def cleanup_expired(
     """Verwijder projecten die langer dan de bewaartermijn niet zijn gebruikt.
 
     Een project telt als gebruikt zolang er iets in is gewijzigd (upload,
-    configuratie, run). Gebruikers zonder projecten en zonder recente
+    configuratie, run) of iemand het heeft geopend (:func:`mark_project_used`).
+    Gebruikers zonder projecten en zonder recente
     activiteit verdwijnen helemaal, met hun instellingen.
 
     Args:
