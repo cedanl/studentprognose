@@ -3,17 +3,22 @@
 Pure logica (geen NiceGUI). De voorspelling is verankerd op de predict-week: de
 kolom met de voorspelling (bijv. ``SARIMA_cumulative`` of ``Ensemble_prediction``)
 is alleen op die week gevuld. :func:`prediction_rows` reduceert de output daarom
-tot één rij per opleiding × herkomst.
+tot één rij per opleiding × herkomst × examentype per voorspeld jaar en week. Bij
+een run met meerdere jaren of weken kiest :func:`select_moment` er één (#355).
 """
 
 from __future__ import annotations
 
 import glob
+import math
 import os
 
 import pandas as pd
 
 from studentprognose.data.programme_names import load_programme_names, programme_label
+from studentprognose.models.cwf import LABEL_GREEN, LABEL_ORANGE, LABEL_RED, CWFParams
+from studentprognose.utils.constants import FINAL_ACADEMIC_WEEK
+from studentprognose.utils.weeks import week_sort_key
 
 #: Leesbare namen voor de voorspelkolommen in de output. Een nieuwe gebruiker
 #: herkent "Ratio-model" wel, maar "Prognose_ratio" niet (#322).
@@ -47,6 +52,11 @@ _PREDICTION_COLUMNS = [
 _CWF_LOWER = "cwf_ondergrens"
 _CWF_UPPER = "cwf_bovengrens"
 _CWF_LABEL = "cwf_betrouwbaarheid"
+_CWF_FILL = "cwf_vulgraad"
+
+#: Grenzen (fractie) voor de kleur van een MAPE-waarde: groen / oranje / rood.
+MAPE_GOOD_MAX = 0.10
+MAPE_MEDIUM_MAX = 0.25
 
 #: Kolomprefixen van foutmaten die als "model" in de vergelijking meetellen.
 _MAE_PREFIX = "MAE_"
@@ -102,7 +112,7 @@ def primary_prediction_column(df: pd.DataFrame) -> str | None:
 
 
 def prediction_rows(df: pd.DataFrame) -> pd.DataFrame:
-    """Reduceer tot de verankerrijen (de predict-week) — één per opleiding×herkomst.
+    """Reduceer tot de verankerrijen (de predict-week of -weken).
 
     De predict-week is de week waarop de primaire voorspelkolom gevuld is. Valt
     terug op de kleinste weeknummer als er geen voorspelkolom is.
@@ -116,6 +126,45 @@ def prediction_rows(df: pd.DataFrame) -> pd.DataFrame:
         first_week = int(df["Weeknummer"].min())
         return df[df["Weeknummer"] == first_week].copy()
     return df.copy()
+
+
+def prediction_moments(
+    df: pd.DataFrame, final_week: int = FINAL_ACADEMIC_WEEK
+) -> dict[int, list[int]]:
+    """De voorspelde jaren met per jaar de voorspelweken (#355).
+
+    Args:
+        df: Het volledige outputframe.
+        final_week: Laatste week van het academisch jaar.
+
+    Returns:
+        ``{jaar: [weken]}``: jaren oplopend, weken in academische volgorde (week
+        40 komt dus vóór week 6). Het laatste jaar met de laatste week is de
+        meest recente voorspelling. Leeg als jaar of week in de output ontbreekt.
+    """
+    if not {"Collegejaar", "Weeknummer"} <= set(df.columns):
+        return {}
+    pairs = prediction_rows(df)[["Collegejaar", "Weeknummer"]].dropna().astype(int)
+    return {
+        int(year): sorted(
+            (int(w) for w in group["Weeknummer"].unique()),
+            key=lambda w: week_sort_key(w, final_week),
+        )
+        for year, group in pairs.groupby("Collegejaar")
+    }
+
+
+def select_moment(df: pd.DataFrame, year: int, week: int) -> pd.DataFrame:
+    """Alleen de rijen van één voorspeld jaar en één voorspelweek."""
+    return df[(df["Collegejaar"] == year) & (df["Weeknummer"] == week)].copy()
+
+
+def count_without_prediction(df: pd.DataFrame) -> int:
+    """Aantal rijen zonder voorspelling, voor een frame van één voorspelmoment."""
+    pred_col = primary_prediction_column(df)
+    if pred_col is None or df[pred_col].isna().all():
+        return 0
+    return int(df[pred_col].isna().sum())
 
 
 def _clean_metric(series: pd.Series) -> pd.Series:
@@ -195,9 +244,9 @@ def mape_bucket(mape: float | None) -> str:
     """
     if mape is None or (isinstance(mape, float) and pd.isna(mape)):
         return "grey"
-    if mape < 0.10:
+    if mape < MAPE_GOOD_MAX:
         return "positive"
-    if mape < 0.25:
+    if mape < MAPE_MEDIUM_MAX:
         return "warning"
     return "negative"
 
@@ -205,9 +254,10 @@ def mape_bucket(mape: float | None) -> str:
 def programme_rows(df: pd.DataFrame) -> list[dict]:
     """Bouw de tabelrijen voor het overzicht, gesorteerd op absolute afwijking.
 
-    Elke rij bevat opleiding, herkomst, examentype, voorspelling, werkelijk,
-    afwijking, mape en een kleurbucket. Bij CWF-output ook ``ondergrens``,
-    ``bovengrens`` en ``betrouwbaarheid`` (Groen/Oranje/Rood).
+    Elke rij bevat een unieke ``id``, opleiding, herkomst, examentype, jaar, week,
+    voorspelling, werkelijk, afwijking, mape en een kleurbucket. Bij CWF-output
+    ook ``ondergrens``, ``bovengrens``, ``vulgraad`` en ``betrouwbaarheid``
+    (Groen/Oranje/Rood).
     """
     rows = prediction_rows(df)
     pred_col = primary_prediction_column(rows)
@@ -232,11 +282,25 @@ def programme_rows(df: pd.DataFrame) -> list[dict]:
             cwf = {
                 "ondergrens": _safe_float(r.get(_CWF_LOWER)),
                 "bovengrens": _safe_float(r.get(_CWF_UPPER)),
+                "vulgraad": _safe_float(r.get(_CWF_FILL)),
                 "betrouwbaarheid": None if pd.isna(label) else str(label),
             }
+        year, week = _safe_int(r.get("Collegejaar")), _safe_int(r.get("Weeknummer"))
         records.append(
             {
                 **cwf,
+                "id": "|".join(
+                    str(part)
+                    for part in (
+                        r.get(PROGRAMME_COL, ""),
+                        r.get("Herkomst", ""),
+                        r.get("Examentype", ""),
+                        year,
+                        week,
+                    )
+                ),
+                "jaar": year,
+                "week": week,
                 "opleiding": str(r.get(PROGRAMME_COL, "")),
                 "naam": labels.get(str(r.get(PROGRAMME_COL, "")), str(r.get(PROGRAMME_COL, ""))),
                 "herkomst": str(r.get("Herkomst", "")),
@@ -253,6 +317,137 @@ def programme_rows(df: pd.DataFrame) -> list[dict]:
 
     records.sort(key=lambda d: (d["afwijking"] is None, -(d["afwijking"] or 0)))
     return records
+
+
+def filter_records(
+    records: list[dict],
+    *,
+    search: str = "",
+    herkomst: str | None = None,
+    examentype: str | None = None,
+    betrouwbaarheid: str | None = None,
+) -> list[dict]:
+    """Filter tabelrijen op zoektekst en keuzes; een lege keuze filtert niet.
+
+    Args:
+        records: Rijen uit :func:`programme_rows`.
+        search: Zoektekst in naam en code. Alle woorden moeten voorkomen,
+            ongeacht de volgorde of hoofdletters.
+        herkomst: Alleen deze herkomst.
+        examentype: Alleen dit examentype.
+        betrouwbaarheid: Alleen dit CWF-label.
+    """
+    words = (search or "").lower().split()
+    choices = {
+        "herkomst": herkomst,
+        "examentype": examentype,
+        "betrouwbaarheid": betrouwbaarheid,
+    }
+    return [
+        r
+        for r in records
+        if all(not wanted or r.get(key) == wanted for key, wanted in choices.items())
+        and all(word in f"{r['naam']} {r['opleiding']}".lower() for word in words)
+    ]
+
+
+def totals(records: list[dict]) -> dict:
+    """Tel de voorspellingen op, en de werkelijke instroom als die compleet is.
+
+    Returns:
+        ``{"voorspelling": float | None, "werkelijk": float | None}``. Het
+        werkelijke totaal is ``None`` zodra het bij één rij met een voorspelling
+        ontbreekt: dan zijn de twee totalen niet te vergelijken.
+    """
+    predicted = [r for r in records if r["voorspelling"] is not None]
+    if not predicted:
+        return {"voorspelling": None, "werkelijk": None}
+    actuals = [r["werkelijk"] for r in predicted]
+    return {
+        "voorspelling": sum(r["voorspelling"] for r in predicted),
+        "werkelijk": None if None in actuals else sum(actuals),
+    }
+
+
+def format_count(value: float | None) -> str:
+    """Rond af op hele studenten, met een punt voor duizendtallen."""
+    return "—" if value is None else f"{value:,.0f}".replace(",", ".")
+
+
+def format_percentage(fraction: float, decimals: int = 0) -> str:
+    """Schrijf een fractie als percentage, met een decimale komma."""
+    return f"{fraction * 100:.{decimals}f}%".replace(".", ",")
+
+
+def label_legend(params: CWFParams) -> list[tuple[str, str]]:
+    """``(label, betekenis)`` per betrouwbaarheidslabel, met de ingestelde grenzen."""
+    return [
+        (
+            LABEL_GREEN,
+            "Zeer waarschijnlijk solide. Minstens "
+            f"{format_percentage(params.reliability_green_min_fill)} van de "
+            "aanmeldingen is naar verwachting binnen en het model zat er in eerdere "
+            "jaren op dit moment steeds dichtbij.",
+        ),
+        (LABEL_ORANGE, "Bruikbare indicatie. Plan met het interval, niet met één getal."),
+        (
+            LABEL_RED,
+            "Alleen een indicatie. Het is nog vroeg (minder dan "
+            f"{format_percentage(params.reliability_orange_min_fill)} van de "
+            "aanmeldingen binnen), er is te weinig historie, of het model zat er "
+            "eerder ver naast.",
+        ),
+    ]
+
+
+def label_explanation(row: dict, params: CWFParams) -> str | None:
+    """Leg uit waarom een rij dit label heeft, voor zover de uitvoer dat laat zien.
+
+    De uitvoer bevat de vulgraad, maar niet de fouten uit eerdere jaren. Is de
+    vulgraad niet de oorzaak, dan noemt de tekst daarom de overgebleven redenen.
+    Bij Rood verwijst de tekst niet naar eerdere jaren als bron van de vulgraad:
+    zonder historie rekent het model die uit het lopende jaar zelf.
+
+    Args:
+        row: Tabelrij uit :func:`programme_rows`.
+        params: De CWF-parameters van het project (voor de grenzen).
+
+    Returns:
+        De toelichting, of ``None`` als de rij geen label heeft.
+    """
+    label, fill = row.get("betrouwbaarheid"), row.get("vulgraad")
+    if not label:
+        return None
+    seen = (
+        f"In eerdere jaren was op dit moment gemiddeld {format_percentage(fill, 1)} "
+        "van de aanmeldingen binnen"
+        if fill is not None
+        else None
+    )
+    if label == LABEL_GREEN:
+        reason = "het model zat er toen steeds dichtbij"
+        return f"{seen}, en {reason}." if seen else f"{reason.capitalize()}."
+    if label == LABEL_RED:
+        if row.get("voorspelling") == 0:
+            return "Het model voorspelt hier 0 studenten. Dan is het label altijd Rood."
+        if fill is not None and fill < params.reliability_orange_min_fill:
+            return (
+                f"Naar schatting is nu {format_percentage(fill, 1)} van de "
+                "aanmeldingen binnen. Dat is minder dan "
+                f"{format_percentage(params.reliability_orange_min_fill)}: te vroeg "
+                "voor een betrouwbare voorspelling."
+            )
+        return (
+            f"Er zijn minder dan {params.reliability_min_own_years} eerdere jaren om "
+            "het model op te toetsen, of het model zat er in een eerder jaar ver naast."
+        )
+    if fill is not None and fill < params.reliability_green_min_fill:
+        return (
+            f"{seen}. Voor Groen is minstens "
+            f"{format_percentage(params.reliability_green_min_fill)} nodig."
+        )
+    reason = "het model zat er in eerdere jaren niet steeds dicht genoeg bij voor Groen"
+    return f"{seen}, maar {reason}." if seen else f"{reason.capitalize()}."
 
 
 def programme_labels(df: pd.DataFrame) -> dict[str, str]:
@@ -283,89 +478,22 @@ def _pick_mape_for(pred_col: str | None) -> str | None:
     return candidate
 
 
-def audit_diff(totaal: pd.DataFrame, *, shift_threshold: float = 0.10) -> dict:
-    """Vergelijk de twee laatste runs in het ``_totaal``-auditbestand.
-
-    Args:
-        totaal: Het audittrail-DataFrame (bevat een ``Run_date``-kolom).
-        shift_threshold: Relatieve verschuiving vanaf waar een opleiding als
-            "grote verschuiving" telt (default 10%).
-
-    Returns:
-        Dict met ``available`` (bool), en bij True: ``new_programmes`` (lijst) en
-        ``shifts`` (lijst van dicts met opleiding, oud, nieuw, verschil-fractie).
-    """
-    if "Run_date" not in totaal.columns:
-        return {"available": False}
-    dates = sorted(totaal["Run_date"].dropna().unique())
-    if len(dates) < 2:
-        return {"available": False}
-
-    prev, curr = dates[-2], dates[-1]
-    pred_col = primary_prediction_column(totaal)
-    if pred_col is None:
-        return {"available": False}
-
-    key_cols = [PROGRAMME_COL, "Herkomst", "Examentype"]
-    key_cols = [c for c in key_cols if c in totaal.columns]
-
-    def _anchor(date):
-        sub = totaal[(totaal["Run_date"] == date) & (totaal[pred_col].notna())]
-        return sub.set_index(key_cols)[pred_col]
-
-    prev_s, curr_s = _anchor(prev), _anchor(curr)
-    labels = programme_labels(totaal)
-
-    def _key_str(idx) -> str:
-        parts = idx if isinstance(idx, tuple) else (idx,)
-        return " · ".join(
-            labels.get(str(x), str(x)) if i == 0 else str(x) for i, x in enumerate(parts)
-        )
-
-    new_keys = set(map(_key_str, curr_s.index)) - set(map(_key_str, prev_s.index))
-    shifts = []
-    for idx, new_val in curr_s.items():
-        if idx in prev_s.index:
-            old_val = prev_s.loc[idx]
-            old_scalar = _safe_float(
-                old_val.iloc[0] if hasattr(old_val, "iloc") else old_val
-            )
-            new_scalar = _safe_float(
-                new_val.iloc[0] if hasattr(new_val, "iloc") else new_val
-            )
-            if old_scalar and new_scalar and old_scalar != 0:
-                rel = (new_scalar - old_scalar) / abs(old_scalar)
-                if abs(rel) >= shift_threshold:
-                    shifts.append(
-                        {
-                            "opleiding": _key_str(idx),
-                            "oud": round(old_scalar, 1),
-                            "nieuw": round(new_scalar, 1),
-                            "verschil": round(rel, 3),
-                        }
-                    )
-    shifts.sort(key=lambda d: -abs(d["verschil"]))
-    return {
-        "available": True,
-        "new_programmes": sorted(new_keys),
-        "shifts": shifts,
-    }
-
-
-def _key_str(idx) -> str:
-    if isinstance(idx, tuple):
-        return " · ".join(str(x) for x in idx)
-    return str(idx)
-
-
 def _safe_float(value) -> float | None:
+    """Getal, of ``None`` bij een ontbrekende of oneindige waarde.
+
+    De MAPE is oneindig bij een werkelijke instroom van 0. NiceGUI kan NaN en
+    oneindig niet naar de browser sturen.
+    """
     try:
         f = float(value)
     except (TypeError, ValueError):
         return None
-    if pd.isna(f):
-        return None
-    return f
+    return f if math.isfinite(f) else None
+
+
+def _safe_int(value) -> int | None:
+    number = _safe_float(value)
+    return None if number is None else int(number)
 
 
 #: Outputsuffix → dashboardpagina's van de modelsporen (zie output/dashboard.py).
@@ -423,8 +551,9 @@ def resolve_dashboard(output_dir: str, rel_path: str) -> str | None:
 def zip_output_dir(output_dir: str) -> bytes:
     """Pak alle uitvoer van een project in één zip (voor downloaden).
 
-    In de gehoste versie (#350) staan de uitkomsten op de server; zo neemt de
-    gebruiker ze mee: de Excel-bestanden en de dashboards (``visualisations/``).
+    Handig om de uitkomsten mee te nemen of door te sturen: de Excel-bestanden en
+    de dashboards (``visualisations/``). Tijdelijke vergrendelbestanden van Excel
+    en LibreOffice gaan niet mee; Windows laat die ook niet lezen.
 
     Args:
         output_dir: ``<project>/data/output``.
@@ -441,7 +570,7 @@ def zip_output_dir(output_dir: str) -> bytes:
             for dirpath, _dirnames, filenames in os.walk(output_dir):
                 for name in sorted(filenames):
                     full = os.path.join(dirpath, name)
-                    if os.path.islink(full):
+                    if os.path.islink(full) or name.startswith(("~$", ".~lock.")):
                         continue
                     zf.write(full, os.path.relpath(full, output_dir))
     return buffer.getvalue()

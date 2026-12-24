@@ -1,8 +1,13 @@
 """Tests voor gui.results_io — samenvatten van de voorspellingsoutput."""
 
+import io
+import json
+import zipfile
+
 import pandas as pd
 
 from gui import results_io
+from studentprognose.models.cwf import CWFParams
 
 
 def _sample_output():
@@ -62,38 +67,6 @@ def test_programme_rows_sorted_by_deviation():
     assert records[0]["opleiding"] == "B A"
     assert records[0]["afwijking"] == 20.0
     assert records[0]["kleur"] == "negative"  # MAPE 0.25
-
-
-def test_audit_diff_needs_two_runs():
-    single = _sample_output().assign(Run_date="2024-01-01")
-    assert results_io.audit_diff(single)["available"] is False
-
-
-def test_audit_diff_detects_new_and_shifts():
-    run1 = pd.DataFrame(
-        {
-            "Croho groepeernaam": ["B A"],
-            "Herkomst": ["NL"],
-            "Examentype": ["Bachelor"],
-            "Weeknummer": [10],
-            "SARIMA_cumulative": [100.0],
-            "Run_date": ["2024-01-01"],
-        }
-    )
-    run2 = pd.DataFrame(
-        {
-            "Croho groepeernaam": ["B A", "B NEW"],
-            "Herkomst": ["NL", "NL"],
-            "Examentype": ["Bachelor", "Master"],
-            "Weeknummer": [10, 10],
-            "SARIMA_cumulative": [130.0, 40.0],  # B A +30%
-            "Run_date": ["2024-01-08", "2024-01-08"],
-        }
-    )
-    diff = results_io.audit_diff(pd.concat([run1, run2], ignore_index=True))
-    assert diff["available"] is True
-    assert any("B NEW" in p for p in diff["new_programmes"])
-    assert diff["shifts"] and abs(diff["shifts"][0]["verschil"] - 0.30) < 1e-9
 
 
 def test_programme_rows_include_cwf_interval_and_label():
@@ -195,16 +168,6 @@ def test_programme_rows_keep_legacy_names():
     assert {r["naam"] for r in rows} == {"B A", "B B"}
 
 
-def test_audit_diff_labels_programmes_with_names():
-    base = {"Herkomst": ["NL"], "Examentype": ["Bachelor"], "Weeknummer": [10]}
-    run1 = pd.DataFrame({**base, "Croho groepeernaam": [59320], "SARIMA_cumulative": [100.0],
-                         "Run_date": ["2024-01-01"]})
-    run2 = pd.DataFrame({**base, "Croho groepeernaam": [59320], "SARIMA_cumulative": [150.0],
-                         "Run_date": ["2024-01-08"]})
-    diff = results_io.audit_diff(pd.concat([run1, run2], ignore_index=True))
-    assert diff["shifts"][0]["opleiding"].startswith("B Security Studies (59320)")
-
-
 def test_zip_output_dir_contains_outputs_and_dashboards(tmp_path):
     """Gehost (#350): alle uitvoer in één zip om te downloaden."""
     import io
@@ -226,3 +189,164 @@ def test_zip_output_dir_contains_outputs_and_dashboards(tmp_path):
         ]
     with zipfile.ZipFile(io.BytesIO(zip_output_dir(str(tmp_path / "weg")))) as zf:
         assert zf.namelist() == []
+
+
+# --- Voorspeld jaar en week, zoeken, totalen en uitleg (#355) -----------------
+
+
+def _multi_moment_output():
+    """Twee opleidingen × twee herkomsten, voorspeld in 2 jaren × 3 weken."""
+    rows = []
+    for year in (2024, 2025):
+        for week in (6, 10, 45):
+            for code, name in ((1, "B Aardrijkskunde"), (2, "M Biologie")):
+                for origin in ("NL", "EER"):
+                    rows.append(
+                        {
+                            "Croho groepeernaam": code,
+                            "Opleidingsnaam": name,
+                            "Herkomst": origin,
+                            "Examentype": "Bachelor" if code == 1 else "Master",
+                            "Collegejaar": year,
+                            "Weeknummer": week,
+                            "Prognose_cwf": 100.0 + week,
+                            "cwf_ondergrens": 80.0,
+                            "cwf_bovengrens": 190.0,
+                            "cwf_betrouwbaarheid": "Groen" if origin == "NL" else "Rood",
+                            "cwf_vulgraad": 0.95 if origin == "NL" else 0.1,
+                            "Aantal_studenten": 90.0 if year == 2024 else None,
+                        }
+                    )
+    return pd.DataFrame(rows)
+
+
+def test_prediction_moments_in_academic_order():
+    # Week 45 valt in het najaar en komt dus vóór week 6 van hetzelfde collegejaar.
+    moments = results_io.prediction_moments(_multi_moment_output())
+    assert moments == {2024: [45, 6, 10], 2025: [45, 6, 10]}
+
+
+def test_prediction_moments_ignores_weeks_without_prediction():
+    assert results_io.prediction_moments(_sample_output()) == {2024: [10]}
+    assert results_io.prediction_moments(pd.DataFrame({"x": [1]})) == {}
+
+
+def test_every_programme_appears_once_per_moment():
+    df = _multi_moment_output()
+    keys = ("opleiding", "herkomst", "examentype")
+    everything = results_io.programme_rows(df)
+    # Zonder keuze staat elke combinatie er zes keer in: de fout uit #355.
+    assert len({tuple(r[k] for k in keys) for r in everything}) == len(everything) / 6
+
+    for year, weeks in results_io.prediction_moments(df).items():
+        for week in weeks:
+            moment = results_io.select_moment(df, year, week)
+            rows = results_io.programme_rows(moment)
+            assert len(rows) == 4
+            assert len({tuple(r[k] for k in keys) for r in rows}) == 4
+            assert {(r["jaar"], r["week"]) for r in rows} == {(year, week)}
+            kpis = results_io.compute_kpis(moment)
+            assert (kpis["year"], kpis["week"]) == (year, week)
+
+
+def test_programme_row_ids_are_unique():
+    # De opleidingscode is niet uniek: dezelfde code komt per herkomst terug.
+    ids = [r["id"] for r in results_io.programme_rows(_multi_moment_output())]
+    assert len(set(ids)) == len(ids) == 24
+
+
+def test_count_without_prediction():
+    df = results_io.select_moment(_multi_moment_output(), 2024, 6)
+    assert results_io.count_without_prediction(df) == 0
+    df.iloc[0, df.columns.get_loc("Prognose_cwf")] = None
+    assert results_io.count_without_prediction(df) == 1
+
+
+def test_filter_records():
+    rows = results_io.programme_rows(
+        results_io.select_moment(_multi_moment_output(), 2024, 6)
+    )
+    count = lambda **kw: len(results_io.filter_records(rows, **kw))  # noqa: E731
+    assert count() == 4
+    assert count(search="BIO") == 2
+    assert count(search="biologie m") == 2  # woorden in willekeurige volgorde
+    assert count(search="aardrijkskunde", herkomst="NL") == 1
+    assert count(examentype="Master", betrouwbaarheid="Rood") == 1
+    assert count(search="bestaat niet") == 0
+    assert count(search=None, herkomst=None) == 4  # leeggemaakt zoekveld
+
+
+def test_totals_only_compare_complete_actuals():
+    df = _multi_moment_output()
+    known = results_io.programme_rows(results_io.select_moment(df, 2024, 6))
+    assert results_io.totals(known) == {"voorspelling": 424.0, "werkelijk": 360.0}
+    known[0]["werkelijk"] = None
+    assert results_io.totals(known) == {"voorspelling": 424.0, "werkelijk": None}
+    assert results_io.totals([]) == {"voorspelling": None, "werkelijk": None}
+
+
+def test_format_helpers_use_dutch_notation():
+    assert results_io.format_count(27836.4) == "27.836"
+    assert results_io.format_count(None) == "—"
+    assert results_io.format_percentage(0.1234, 1) == "12,3%"
+
+
+def test_label_explanation_names_the_cause():
+    params = CWFParams()
+
+    def explain(label, fill):
+        return results_io.label_explanation(
+            {"betrouwbaarheid": label, "vulgraad": fill}, params
+        )
+
+    assert "te vroeg" in explain("Rood", 0.1)
+    # Genoeg binnen en toch Rood: dan ligt het aan de historie, niet aan de week.
+    assert "te vroeg" not in explain("Rood", 0.6)
+    assert "minder dan 3 eerdere jaren" in explain("Rood", 0.6)
+    assert "minstens 90% nodig" in explain("Oranje", 0.6)
+    assert "niet steeds dicht genoeg" in explain("Oranje", 0.95)
+    assert "steeds dichtbij" in explain("Groen", 0.95)
+    # Zonder historie komt de vulgraad uit het lopende jaar: geen claim over toen.
+    assert "In eerdere jaren was" not in explain("Rood", 1.0)
+    assert "In eerdere jaren was" not in explain("Rood", 0.1)
+    zero = {"betrouwbaarheid": "Rood", "vulgraad": 0.95, "voorspelling": 0.0}
+    assert "0 studenten" in results_io.label_explanation(zero, params)
+    assert explain("Rood", None)  # oudere uitvoer zonder vulgraad
+    assert explain(None, 0.5) is None
+
+
+def test_label_texts_follow_configured_thresholds():
+    params = CWFParams(reliability_orange_min_fill=0.3, reliability_green_min_fill=0.8)
+    legend = dict(results_io.label_legend(params))
+    assert list(legend) == ["Groen", "Oranje", "Rood"]
+    assert "80%" in legend["Groen"] and "30%" in legend["Rood"]
+    row = {"betrouwbaarheid": "Rood", "vulgraad": 0.25}
+    assert "minder dan 30%" in results_io.label_explanation(row, params)
+
+
+def test_programme_rows_are_valid_json_with_infinite_mape():
+    # Werkelijke instroom 0 geeft een oneindige MAPE; JSON kent die waarde niet.
+    df = pd.DataFrame(
+        [
+            {
+                "Croho groepeernaam": 56604,
+                "Herkomst": "NL",
+                "Examentype": "Bachelor",
+                "Collegejaar": 2024,
+                "Weeknummer": 6,
+                "SARIMA_cumulative": 3.0,
+                "Aantal_studenten": 0,
+                "MAPE_SARIMA_cumulative": float("inf"),
+            }
+        ]
+    )
+    rows = results_io.programme_rows(df)
+    assert (rows[0]["mape"], rows[0]["kleur"]) == (None, "grey")
+    json.dumps(rows, allow_nan=False)
+
+
+def test_zip_skips_office_lock_files(tmp_path):
+    for name in ("output_a.xlsx", "~$output_a.xlsx", ".~lock.output_a.xlsx#"):
+        (tmp_path / name).write_text("x")
+    with zipfile.ZipFile(io.BytesIO(results_io.zip_output_dir(str(tmp_path)))) as zf:
+        assert zf.namelist() == ["output_a.xlsx"]

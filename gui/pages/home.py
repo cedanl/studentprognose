@@ -23,8 +23,8 @@ from gui.components.states import error_banner
 from gui.state import STATE
 
 #: Jaar/week voor de demo-voorspelling (de demodata dekt 2020–2026).
-_DEMO_YEAR = "2024"
-_DEMO_WEEK = "6"
+DEMO_YEAR = "2024"
+DEMO_WEEK = "6"
 
 #: De demo scopt bewust op een subset (Master + Niet-EER) zodat de volledige
 #: pipeline in seconden klaar is in plaats van minuten.
@@ -1087,7 +1087,7 @@ class _HomeView:
             rc = await panel.run(
                 # --dashboard: de interactieve dashboards horen bij de eerste
                 # indruk en zijn via Resultaten direct te openen (#322).
-                ["-d", "cwf", "-w", _DEMO_WEEK, "-y", _DEMO_YEAR, "--yes", "--dashboard"],
+                ["-d", "cwf", "-w", DEMO_WEEK, "-y", DEMO_YEAR, "--yes", "--dashboard"],
                 cwd=project_dir,
                 on_line=_on_line,
                 on_queue=_on_queue,
@@ -1126,6 +1126,7 @@ class _HomeView:
             pass
 
     def _on_demo_done(self) -> None:
+        STATE.demo_dir = STATE.project_dir  # Resultaten toont dan vervolgstappen
         self._step("Klaar!", done=True)
         with self._steps:
             ui.button(

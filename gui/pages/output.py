@@ -1,23 +1,36 @@
 """Resultatenoverzicht (#269).
 
 Toont na een run een gelikt overzicht: KPI-tiles, een op afwijking gesorteerde
-opleidingentabel met kleurcodering (klikbaar voor een detailgrafiek), een
-model-vergelijking en een audittrail-diff met de vorige run.
+opleidingentabel met kleurcodering, zoeken en filters (klikbaar voor een
+detailvenster met toelichting en aanmeldverloop) en een model-vergelijking. Bij
+meerdere voorspelde jaren of weken toont de pagina er steeds één, zodat tegels,
+tabel en totalen bij elkaar horen (#355).
 """
 
 from __future__ import annotations
 
 import datetime
+import logging
 import os
 
 import plotly.graph_objects as go
-from nicegui import ui
+from nicegui import run, ui
 
-from gui import hosting, nav, results_io, run_history
+from gui import applicant_curve, config_io, hosting, nav, results_io, run_history
 from gui.components.layout import page_shell
 from gui.components.states import empty_state, error_banner, section_title
 from gui.state import STATE
 from gui.theme import ACCENT, INFO, NEGATIVE, POSITIVE, WARNING
+from studentprognose.config import get_final_academic_week
+from studentprognose.models.cwf import CWFParams
+
+#: CWF-label → Quasar-kleur.
+_LABEL_COLOR = {"Groen": "positive", "Oranje": "warning", "Rood": "negative"}
+
+#: Latere week die na de demo naast de demoweek op Uitvoeren klaarstaat.
+_LATER_WEEK = "20"
+
+logger = logging.getLogger(__name__)
 
 _BUCKET_COLOR = {
     "positive": POSITIVE,
@@ -112,6 +125,8 @@ class _RunHistoryView:
         with self._area:
             files = results_io.find_output_files(output_dir)
             if files:
+                if STATE.is_demo and not is_historical:
+                    _render_demo_next_steps()
                 _ResultsView(files)
             else:
                 error_banner(
@@ -148,13 +163,147 @@ class _RunHistoryView:
                 ).props("flat")
 
 
+def _render_demo_next_steps() -> None:
+    """Vervolgstappen na de demo (#355)."""
+    # Pas hier importeren: deze pagina's worden naast deze module geregistreerd.
+    from gui.pages import home
+    from gui.pages import run as run_page
+
+    def _other_week() -> None:
+        run_page.prefill(
+            dataset="CWF",
+            years=[int(home.DEMO_YEAR)],
+            weeks=f"{home.DEMO_WEEK} {_LATER_WEEK}",
+        )
+        ui.navigate.to("/run")
+
+    steps = [
+        (
+            "date_range",
+            "Vergelijk met een latere week",
+            f"Week {home.DEMO_WEEK} is vroeg in het jaar. Op Uitvoeren staan week "
+            f"{home.DEMO_WEEK} en {_LATER_WEEK} klaar: zie hoe de labels en "
+            "intervallen veranderen.",
+            "Naar Uitvoeren",
+            _other_week,
+        ),
+        (
+            "filter_alt",
+            "Pas het filter aan",
+            "De demo begint met alleen masters met herkomst Niet-EER. Kies andere "
+            "opleidingen bij Configuratie → Geavanceerd → Filteren en draai opnieuw.",
+            "Naar Configuratie",
+            lambda: ui.navigate.to("/config"),
+        ),
+        (
+            "folder_open",
+            "Gebruik je eigen data",
+            "Zet een eigen project op met je telbestanden en oktober-bestand.",
+            "Project opzetten",
+            _confirm_own_project,
+        ),
+    ]
+    with ui.card().classes("w-full"):
+        ui.label("De demo is klaar. Wat kun je nu doen?").classes("font-medium")
+        with ui.row().classes("w-full gap-4 items-stretch"):
+            for icon, title, text, action, handler in steps:
+                with ui.column().classes("flex-1 gap-1 min-w-[220px]"):
+                    with ui.row().classes("items-center gap-2 no-wrap"):
+                        ui.icon(icon).classes("text-xl").style(f"color: {ACCENT}")
+                        ui.label(title).classes("text-sm font-medium")
+                    ui.label(text).classes("text-sm opacity-70 grow")
+                    ui.button(action, on_click=handler).props("outline dense").classes(
+                        "px-3"
+                    )
+
+
+def _confirm_own_project() -> None:
+    """Vraag bevestiging: een eigen project opzetten sluit de demo."""
+    with ui.dialog() as dialog, ui.card():
+        ui.label("Demo sluiten en een eigen project opzetten?").classes(
+            "text-lg font-medium"
+        )
+        ui.label(
+            "Er kan één project tegelijk open zijn. Wil je de uitkomsten van de demo "
+            "bewaren, download ze dan eerst."
+        ).classes("text-sm opacity-80 max-w-md")
+
+        def _start() -> None:
+            STATE.project_dir = None
+            STATE.config_saved = False
+            ui.navigate.to("/wizard")
+
+        with ui.row().classes("w-full justify-end gap-2"):
+            ui.button("Annuleren", on_click=dialog.close).props("flat")
+            ui.button("Project opzetten", on_click=_start).props("unelevated")
+    dialog.open()
+
+
+def _curve_figure(
+    curve: applicant_curve.ApplicantCurve, year: int, week: int
+) -> go.Figure:
+    """Lijngrafiek: het prognosejaar in kleur, eerdere jaren in grijstinten."""
+    greys = ["#8a8a8a", "#b0b0b0", "#d0d0d0"]
+    fig = go.Figure()
+    for y in sorted(curve.years):
+        points = curve.years[y]
+        current = y == year
+        color = ACCENT if current else greys[min(year - y, len(greys)) - 1]
+        fig.add_scatter(
+            x=[p[0] for p in points],
+            y=[p[2] for p in points],
+            customdata=[p[1] for p in points],
+            name=str(y),
+            mode="lines+markers" if len(points) == 1 else "lines",
+            line=dict(color=color, width=3 if current else 1.5),
+            hovertemplate="week %{customdata}: %{y:.0f}<extra>" + str(y) + "</extra>",
+        )
+    ticks = {p[0]: p[1] for points in curve.years.values() for p in points}
+    # Hooguit een stuk of tien weeknummers op de as.
+    shown = sorted(ticks)[:: max(1, len(ticks) // 10)]
+    fig.add_vline(
+        x=curve.week_position,
+        line_dash="dot",
+        line_color="#333333",
+        annotation_text=f"week {week}",
+        annotation_position="top",
+    )
+    fig.update_layout(
+        margin=dict(l=10, r=10, t=25, b=10),
+        height=280,
+        separators=",.",
+        plot_bgcolor="white",
+        showlegend=True,
+        legend=dict(orientation="h", y=-0.25),
+        xaxis=dict(
+            title="Week", tickmode="array", tickvals=shown, ticktext=[ticks[t] for t in shown]
+        ),
+        yaxis=dict(title="Aanmeldingen", rangemode="tozero", gridcolor="#eeeeee"),
+    )
+    return fig
+
+
 class _ResultsView:
     """Rendert het resultatenoverzicht voor een gekozen outputbestand."""
 
     def __init__(self, files: list[tuple[str, str]]) -> None:
         self._files = files
         self._path = files[0][1]
+        self._config = self._load_project_config()
+        self._params = CWFParams.from_config(self._config)
+        #: Gekozen tabelfilters; blijven staan bij een ander jaar of andere week.
+        self._filters: dict[str, str | None] = {}
         self._build()
+
+    def _load_project_config(self) -> dict:
+        """Configuratie van het project bij deze uitvoer (leeg als die ontbreekt)."""
+        project = applicant_curve.project_dir_of(os.path.dirname(self._path))
+        try:
+            return config_io.load_config(
+                os.path.join(project, "configuration", "configuration.json")
+            )
+        except (OSError, ValueError):
+            return {}
 
     def _build(self) -> None:
         # Bestandskeuze (bij meerdere outputs).
@@ -189,15 +338,69 @@ class _ResultsView:
                 )
                 return
 
+            self._moments = results_io.prediction_moments(
+                df, get_final_academic_week(self._config)
+            )
+            self._df = df
+            if self._moments:
+                self._year = max(self._moments)
+                self._week = self._moments[self._year][-1]
+                self._render_moment_select()
+            self._content = ui.column().classes("w-full gap-4")
+            self._render_content()
+            self._render_dashboards()
+            self._render_download_button()
+
+    # --- Voorspeld jaar en week -----------------------------------------------
+
+    def _render_moment_select(self) -> None:
+        """Keuze van jaar en week, als de run er meer dan één heeft (#355)."""
+        if len(self._moments) == 1 and len(self._moments[self._year]) == 1:
+            return
+        with ui.card().classes("w-full"):
+            with ui.row().classes("items-center gap-4"):
+                ui.select(
+                    sorted(self._moments, reverse=True),
+                    value=self._year,
+                    label="Collegejaar",
+                    on_change=self._on_year_change,
+                ).classes("w-40")
+                self._week_select = ui.select(
+                    self._moments[self._year],
+                    value=self._week,
+                    label="Voorspelweek",
+                    on_change=self._on_week_change,
+                ).classes("w-40")
+                ui.label(
+                    "Deze run bevat meerdere jaren of weken. Tegels, tabel en totalen "
+                    "gaan over deze keuze."
+                ).classes("text-sm opacity-60")
+
+    def _on_year_change(self, e) -> None:
+        self._year = e.value
+        weeks = self._moments[self._year]
+        week = self._week if self._week in weeks else weeks[-1]
+        if self._week_select.value == week:
+            self._week_select.set_options(weeks)
+            self._render_content()
+        else:
+            # Een andere week zet via _on_week_change ook de inhoud goed.
+            self._week_select.set_options(weeks, value=week)
+
+    def _on_week_change(self, e) -> None:
+        self._week = e.value
+        self._render_content()
+
+    def _render_content(self) -> None:
+        """Render alles wat over het gekozen jaar en de gekozen week gaat."""
+        df = self._df
+        if self._moments:
+            df = results_io.select_moment(df, self._year, self._week)
+        self._content.clear()
+        with self._content:
             self._render_kpis(df)
             self._render_model_comparison(df)
             self._render_programme_table(df)
-            self._render_dashboards()
-            with ui.row().classes("items-center gap-2"):
-                self._render_audit_button()
-                self._render_share_button()
-                if hosting.is_hosted():
-                    self._render_download_button()
 
     def _render_dashboards(self) -> None:
         """Knoppen naar de interactieve dashboards van deze run (#322)."""
@@ -244,13 +447,22 @@ class _ResultsView:
     def _render_kpis(self, df) -> None:
         kpis = results_io.compute_kpis(df)
         mtime = datetime.datetime.fromtimestamp(os.path.getmtime(self._path))
-        with ui.row().classes("w-full gap-4 no-wrap"):
+        totals = results_io.totals(results_io.programme_rows(df))
+        with ui.row().classes("w-full gap-4 items-stretch"):
+            self._kpi(
+                "Totale voorspelling",
+                results_io.format_count(totals["voorspelling"]),
+                "groups",
+                subtitle=f"werkelijk {results_io.format_count(totals['werkelijk'])}"
+                if totals["werkelijk"] is not None
+                else "studenten",
+            )
             self._kpi("Opleidingen", str(kpis["n_programmes"]), "school")
             best = kpis["best_model"]
             mape = kpis["best_mape"]
             self._kpi(
                 "Beste model (MAPE)",
-                f"{mape * 100:.1f}%" if mape is not None else "—",
+                results_io.format_percentage(mape, 1) if mape is not None else "—",
                 "emoji_events",
                 subtitle=results_io.model_label(best),
             )
@@ -309,9 +521,9 @@ class _ResultsView:
                 if has_actuals
                 else "Opleidingen"
             ).classes("font-medium")
-            ui.label("Klik op een rij voor een detailgrafiek.").classes(
-                "text-sm opacity-60"
-            )
+            ui.label(
+                "Klik op een rij voor de toelichting en het aanmeldverloop."
+            ).classes("text-sm opacity-60")
             if not has_actuals:
                 # Voor een prognosejaar bestaat de werkelijke instroom nog niet;
                 # zonder uitleg lijken de lege kolommen een fout (#322).
@@ -366,6 +578,9 @@ class _ResultsView:
                 {"name": "mape", "label": "MAPE", "field": "mape", "sortable": True},
             ]
             has_cwf = any("betrouwbaarheid" in r for r in records)
+            self._render_missing_note(df)
+            self._render_legend(has_cwf)
+            self._render_table_filters(records, has_cwf)
             if has_cwf:
                 columns[4:4] = [
                     {"name": "interval", "label": "Interval", "field": "ondergrens"},
@@ -379,15 +594,21 @@ class _ResultsView:
             table = ui.table(
                 columns=columns,
                 rows=records,
-                row_key="opleiding",
+                row_key="id",
                 pagination=15,
             ).classes("w-full")
+            # dense: anders vallen Werkelijk, Afwijking en MAPE buiten beeld.
+            table.props(
+                'dense wrap-cells rows-per-page-label="Rijen per pagina" '
+                'no-data-label="Geen opleidingen gevonden. Pas je zoekopdracht of '
+                'filters aan."'
+            )
             # Kleurgecodeerde MAPE-cel.
             table.add_slot(
                 "body-cell-mape",
                 r"""
                 <q-td :props="props">
-                    <q-badge :color="props.row.kleur" :label="props.value === null ? '—' : (props.value*100).toFixed(1)+'%'" />
+                    <q-badge :color="props.row.kleur" :label="props.value === null ? '—' : (props.value*100).toFixed(1).replace('.', ',')+'%'" />
                 </q-td>
                 """,
             )
@@ -395,7 +616,7 @@ class _ResultsView:
                 table.add_slot(
                     "body-cell-interval",
                     r"""
-                    <q-td :props="props">
+                    <q-td :props="props" style="white-space: nowrap">
                         {{ props.row.ondergrens === null ? '—' : props.row.ondergrens + '–' + props.row.bovengrens }}
                     </q-td>
                     """,
@@ -411,22 +632,132 @@ class _ResultsView:
                     """,
                 )
             table.on("rowClick", self._on_row_click)
-            self._records_by_key = {
-                (r["opleiding"], r["herkomst"], r["examentype"]): r for r in records
-            }
+            self._table = table
+            self._records = records
+            self._apply_filters()
 
-    def _on_row_click(self, e) -> None:
+    def _render_missing_note(self, df) -> None:
+        """Meld combinaties zonder voorspelling; die tellen niet mee in het totaal."""
+        n = results_io.count_without_prediction(df)
+        if n:
+            ui.label(
+                f"Voor {n} {'combinatie' if n == 1 else 'combinaties'} van opleiding, "
+                "herkomst en examentype is geen voorspelling gemaakt. Die staan niet in "
+                "de tabel en tellen niet mee in het totaal."
+            ).classes("text-sm opacity-70")
+
+    def _render_legend(self, has_cwf: bool) -> None:
+        """Uitleg bij het label, het interval en de MAPE (#355)."""
+        with ui.expansion(
+            "Hoe lees je deze tabel?", icon="help_outline", value=True
+        ).props("dense").classes("w-full"):
+            with ui.column().classes("gap-2 py-1"):
+                if has_cwf:
+                    for label, meaning in results_io.label_legend(self._params):
+                        with ui.row().classes("items-start gap-2 no-wrap"):
+                            ui.badge(label, color=_LABEL_COLOR[label]).classes(
+                                "w-16 flex-none justify-center mt-0.5"
+                            )
+                            ui.label(meaning).classes("text-sm opacity-80")
+                    level = results_io.format_percentage(self._params.confidence_level)
+                    self._legend_line(
+                        "Interval",
+                        "De marge rond de voorspelling. Het model is erop ingesteld dat "
+                        f"de werkelijke instroom in {level} van de gevallen hierbinnen "
+                        "valt. Hoe breder, hoe onzekerder.",
+                    )
+                good = results_io.format_percentage(results_io.MAPE_GOOD_MAX)
+                medium = results_io.format_percentage(results_io.MAPE_MEDIUM_MAX)
+                self._legend_line(
+                    "MAPE",
+                    "Hoeveel procent de voorspelling naast de werkelijke instroom zat. "
+                    f"Groen: minder dan {good}. Oranje: {good} tot {medium}. Rood: "
+                    f"{medium} of meer. Bij kleine opleidingen telt één student al "
+                    "zwaar mee.",
+                )
+                if has_cwf:
+                    ui.label(
+                        "Het label zegt vooraf hoe zeker de voorspelling is. De MAPE "
+                        "zegt achteraf hoe goed hij was. De kleuren kunnen dus "
+                        "verschillen."
+                    ).classes("text-sm opacity-80")
+
+    @staticmethod
+    def _legend_line(term: str, meaning: str) -> None:
+        with ui.row().classes("items-start gap-2 no-wrap"):
+            ui.label(term).classes("w-16 flex-none text-sm font-medium")
+            ui.label(meaning).classes("text-sm opacity-80")
+
+    # --- Zoeken en filteren ---------------------------------------------------
+
+    def _render_table_filters(self, records: list[dict], has_cwf: bool) -> None:
+        """Zoekveld en filters boven de tabel, met een totaal van de selectie."""
+        fields = [("herkomst", "Herkomst"), ("examentype", "Examentype")]
+        if has_cwf:
+            fields.append(("betrouwbaarheid", "Betrouwbaarheid"))
+        else:
+            self._filters["betrouwbaarheid"] = None
+        with ui.row().classes("w-full items-center gap-3"):
+            ui.input(
+                "Zoek opleiding",
+                value=self._filters.get("search") or "",
+                on_change=lambda e: self._set_filter("search", e.value),
+            ).props('clearable debounce=250 placeholder="Naam of code"').classes(
+                "grow min-w-[200px]"
+            )
+            for key, label in fields:
+                present = {r[key] for r in records if r.get(key)}
+                options = (
+                    [name for name in _LABEL_COLOR if name in present]
+                    if key == "betrouwbaarheid"
+                    else sorted(present)
+                )
+                # Bestaat de keuze niet in dit jaar of deze week, laat hem dan los.
+                if self._filters.get(key) not in options:
+                    self._filters[key] = None
+                ui.select(
+                    options,
+                    value=self._filters[key],
+                    label=label,
+                    clearable=True,
+                    on_change=lambda e, key=key: self._set_filter(key, e.value),
+                ).classes("w-44")
+        self._selection_label = ui.label("").classes("text-sm opacity-70")
+
+    def _set_filter(self, key: str, value: str | None) -> None:
+        self._filters[key] = value
+        self._apply_filters()
+
+    def _apply_filters(self) -> None:
+        rows = results_io.filter_records(self._records, **self._filters)
+        self._table.rows = rows
+        totals = results_io.totals(rows)
+        text = (
+            f"{len(rows)} van {len(self._records)} rijen · voorspelling "
+            f"{results_io.format_count(totals['voorspelling'])}"
+        )
+        if totals["werkelijk"] is not None:
+            text += f" · werkelijk {results_io.format_count(totals['werkelijk'])}"
+        self._selection_label.set_text(text)
+
+    async def _on_row_click(self, e) -> None:
         # e.args = [evt, row, index]
         row = e.args[1] if len(e.args) > 1 else None
         if not row:
             return
-        self._show_detail(row)
+        await self._show_detail(row)
 
-    def _show_detail(self, row) -> None:
-        with ui.dialog() as dialog, ui.card().classes("w-[32rem] max-w-full"):
+    async def _show_detail(self, row) -> None:
+        with ui.dialog() as dialog, ui.card().classes("w-[44rem]").style(
+            "max-width: 95vw"
+        ):
             ui.label(
                 f"{row.get('naam') or row['opleiding']} · {row['herkomst']} · {row['examentype']}"
             ).classes("text-lg font-medium")
+            if row.get("jaar") is not None and row.get("week") is not None:
+                ui.label(
+                    f"Collegejaar {row['jaar']}, voorspeld in week {row['week']}"
+                ).classes("text-sm opacity-60 -mt-3")
             labels, values, colors = [], [], []
             if row.get("voorspelling") is not None:
                 labels.append("Voorspelling")
@@ -437,20 +768,27 @@ class _ResultsView:
                 values.append(row["werkelijk"])
                 colors.append(POSITIVE)
             if labels:
-                error_y = None
-                if row.get("ondergrens") is not None and row.get("voorspelling") is not None:
-                    # Predictie-interval van het CWF-model rond de voorspelling.
-                    error_y = dict(
-                        type="data",
-                        symmetric=False,
-                        array=[row["bovengrens"] - row["voorspelling"]] + [0] * (len(labels) - 1),
-                        arrayminus=[row["voorspelling"] - row["ondergrens"]]
-                        + [0] * (len(labels) - 1),
-                    )
-                fig = go.Figure(
-                    go.Bar(x=labels, y=values, marker_color=colors, error_y=error_y)
+                # Eén reeks per balk: alleen de voorspelling krijgt een foutbalk.
+                fig = go.Figure()
+                for label, value, color in zip(labels, values, colors):
+                    error_y = None
+                    if label == "Voorspelling" and row.get("ondergrens") is not None:
+                        # Predictie-interval van het CWF-model rond de voorspelling.
+                        error_y = dict(
+                            type="data",
+                            symmetric=False,
+                            array=[row["bovengrens"] - value],
+                            arrayminus=[value - row["ondergrens"]],
+                        )
+                    fig.add_bar(x=[label], y=[value], marker_color=color, error_y=error_y)
+                fig.update_layout(
+                    margin=dict(l=10, r=10, t=10, b=10),
+                    height=220,
+                    barmode="overlay",
+                    showlegend=False,
+                    plot_bgcolor="white",
+                    yaxis=dict(title="Studenten", gridcolor="#eeeeee"),
                 )
-                fig.update_layout(margin=dict(l=10, r=10, t=10, b=10), height=260)
                 ui.plotly(fig).classes("w-full")
             else:
                 ui.label("Geen numerieke waarden om te tonen.").classes(
@@ -462,121 +800,84 @@ class _ResultsView:
                     f"betrouwbaarheid {row['betrouwbaarheid']}"
                     if row.get("ondergrens") is not None
                     else f"Betrouwbaarheid {row['betrouwbaarheid']}"
-                ).classes("text-sm")
+                ).classes("text-sm font-medium")
+                ui.label(results_io.label_explanation(row, self._params)).classes(
+                    "text-sm opacity-80 -mt-2"
+                )
             if row.get("mape") is not None:
-                ui.label(f"MAPE: {row['mape'] * 100:.1f}%").style(
+                ui.label(f"MAPE: {results_io.format_percentage(row['mape'], 1)}").style(
                     f"color: {_BUCKET_COLOR.get(row['kleur'], '#000')}"
                 )
+            ui.label("Aanmeldverloop").classes("font-medium mt-2")
+            curve_slot = ui.column().classes("w-full gap-1")
+            with curve_slot:
+                ui.spinner(size="md")
             with ui.row().classes("w-full justify-end"):
                 ui.button("Sluiten", on_click=dialog.close).props("flat")
+        dialog.on("hide", dialog.delete)
         dialog.open()
+        await self._fill_curve(curve_slot, row)
 
-    # --- Audittrail-diff ------------------------------------------------------
+    async def _fill_curve(self, slot: ui.column, row: dict) -> None:
+        """Laad het aanmeldverloop buiten de event loop en teken het in ``slot``."""
+        try:
+            curve = await run.io_bound(
+                applicant_curve.curve_for_output,
+                os.path.dirname(self._path),
+                self._config,
+                row,
+                is_cwf="betrouwbaarheid" in row,
+            )
+        except Exception:  # noqa: BLE001 — het verloop is een extra, nooit een blokkade
+            logger.exception("Aanmeldverloop niet te laden")
+            curve = None
+        if slot.is_deleted:
+            return  # het venster is intussen gesloten
+        slot.clear()
+        with slot:
+            if curve is None:
+                ui.label(
+                    "Geen aanmeldverloop beschikbaar: het cumulatieve invoerbestand "
+                    "van dit project ontbreekt of bevat deze opleiding niet."
+                ).classes("text-sm opacity-60")
+                return
+            ui.plotly(_curve_figure(curve, row["jaar"], row["week"])).classes("w-full")
+            ui.label(
+                "Gewogen vooraanmelders plus inschrijvingen per week, uit de huidige "
+                "invoerbestanden van dit project. De stippellijn is de voorspelweek; "
+                "wat erna komt, kende het model nog niet."
+            ).classes("text-xs opacity-60")
+
+    # --- Downloaden -----------------------------------------------------------
 
     def _render_download_button(self) -> None:
-        """Gehost (#350): de uitkomsten staan op de server, dus downloaden."""
         ui.button(
             "Download uitkomsten",
             icon="download",
             on_click=self._download_outputs,
         ).props("outline").tooltip(
-            "Alle uitvoer van deze run als zip: Excel-bestanden en dashboards"
+            "Alle uitvoer van dit project als zip: Excel-bestanden en dashboards"
         )
 
-    def _download_outputs(self) -> None:
+    async def _download_outputs(self) -> None:
+        """Download de uitvoer als zip, gehost (#350) en lokaal (#355)."""
         output_dir = os.path.dirname(self._path)
-        root = STATE.root
-        if root is None or not hosting.is_within(output_dir, root):
-            ui.notify("Deze uitvoer hoort niet bij jouw projecten.", type="negative")
-            return
-        project = os.path.basename(os.path.dirname(os.path.dirname(output_dir)))
-        ui.download.content(
-            results_io.zip_output_dir(output_dir), f"{project}-uitkomsten.zip"
-        )
-
-    def _render_audit_button(self) -> None:
-        ui.button(
-            "Vergelijk met vorige run",
-            icon="compare_arrows",
-            on_click=self._show_audit,
-        ).props("outline")
-
-    # --- Delen (placeholder) --------------------------------------------------
-
-    #: Placeholder-ontvanger voor het delen van resultaten.
-    _SHARE_RECIPIENT = "ceda@surf.nl"
-
-    def _render_share_button(self) -> None:
-        # Accent-oranje (npuls) knop — de CEDA-actie krijgt een eigen identiteit
-        # naast de neutrale "Vergelijk met vorige run".
-        ui.button(
-            "Delen met CEDA",
-            icon="share",
-            on_click=self._show_share,
-        ).props("outline color=accent")
-
-    def _show_share(self) -> None:
-        """Dummy: nog niet functioneel — verstuurt niets (#275)."""
-        with ui.dialog() as dialog, ui.card().classes("w-[30rem] max-w-full"):
-            with ui.row().classes("items-center gap-2"):
-                ui.icon("share").style(f"color: {ACCENT}").classes("text-2xl")
-                ui.label("Delen met CEDA").classes("text-lg font-medium")
-            ui.label(
-                f"Deze functie deelt de resultaten binnenkort met "
-                f"{self._SHARE_RECIPIENT}. Ze is nog niet actief — er wordt nu "
-                f"niets verzonden."
-            ).classes("text-sm opacity-80")
-            ui.badge("Binnenkort beschikbaar", color="warning")
-            with ui.row().classes("w-full justify-end"):
-                ui.button("Sluiten", on_click=dialog.close).props("flat")
-        dialog.open()
-
-    def _show_audit(self) -> None:
-        totaal_path = self._totaal_path()
-        if totaal_path is None or not os.path.isfile(totaal_path):
-            ui.notify("Geen audittrail gevonden.", type="warning")
-            return
+        # Gehost alleen uit de eigen opslagplek. Lokaal is er geen opslagplek
+        # (root is None) en komt het pad uit de eigen runs op deze computer.
+        if hosting.is_hosted():
+            root = STATE.root
+            if root is None or not hosting.is_within(output_dir, root):
+                ui.notify("Deze uitvoer hoort niet bij jouw projecten.", type="negative")
+                return
+        project = os.path.basename(applicant_curve.project_dir_of(output_dir))
         try:
-            totaal = results_io.load_output(totaal_path)
-        except Exception as exc:  # noqa: BLE001
-            ui.notify(f"Audittrail niet leesbaar: {exc}", type="negative")
+            content = await run.io_bound(results_io.zip_output_dir, output_dir)
+        except OSError as exc:
+            logger.warning("Uitkomsten niet te lezen: %s", exc)
+            ui.notify(
+                "De uitkomsten konden niet worden gelezen. Sluit de bestanden in Excel "
+                "en probeer het opnieuw.",
+                type="negative",
+            )
             return
-        diff = results_io.audit_diff(totaal)
-        with ui.dialog() as dialog, ui.card().classes("w-[36rem] max-w-full"):
-            ui.label("Vergelijking met vorige run").classes("text-lg font-medium")
-            if not diff.get("available"):
-                ui.label(
-                    "Er is nog geen tweede run om mee te vergelijken. Draai de "
-                    "pipeline nog eens om verschillen te zien."
-                ).classes("text-sm opacity-70")
-            else:
-                ui.label(f"Nieuwe opleidingen: {len(diff['new_programmes'])}").classes(
-                    "font-medium"
-                )
-                for p in diff["new_programmes"][:20]:
-                    ui.label(f"• {p}").classes("text-sm")
-                ui.separator()
-                ui.label(f"Grote verschuivingen (≥10%): {len(diff['shifts'])}").classes(
-                    "font-medium"
-                )
-                for s in diff["shifts"][:20]:
-                    ui.label(
-                        f"• {s['opleiding']}: {s['oud']} → {s['nieuw']} "
-                        f"({s['verschil'] * 100:+.0f}%)"
-                    ).classes("text-sm")
-            with ui.row().classes("w-full justify-end"):
-                ui.button("Sluiten", on_click=dialog.close).props("flat")
-        dialog.open()
-
-    def _totaal_path(self) -> str | None:
-        """Leid het bijbehorende ``_totaal``-auditbestand af van het outputpad.
-
-        Geeft ``None`` als het bestand niet de verwachte ``output_``-prefix heeft,
-        zodat een onverwachte naam geen misvormd pad oplevert.
-        """
-        name = os.path.basename(self._path)  # output_first-years_cumulatief.xlsx
-        prefix = "output_"
-        if not name.startswith(prefix):
-            return None
-        totaal = "_totaal_" + name[len(prefix) :]
-        return os.path.join(os.path.dirname(self._path), totaal)
+        ui.download.content(content, f"{project}-uitkomsten.zip")
