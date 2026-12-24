@@ -34,11 +34,14 @@ class AppState:
         config_saved: True zodra de gebruiker de configuratie deze sessie heeft
             opgeslagen. Voedt de "afgerond"-markering van stap 2 in de zijbalk;
             een gedraaide voorspelling (:attr:`has_output`) impliceert dit ook.
+        demo_dir: Projectmap van de laatst voltooide demo. Is dit het actieve
+            project, dan toont Resultaten een paar vervolgstappen (#355).
     """
 
     project_dir: str | None = None
     wizard_mode: str | None = None
     config_saved: bool = False
+    demo_dir: str | None = None
     #: Hostmodus: de map waarbinnen ``project_dir`` moet liggen (``None`` lokaal).
     root: str | None = None
 
@@ -90,6 +93,11 @@ class AppState:
         return self.config_path is not None and os.path.isfile(self.config_path)
 
     @property
+    def is_demo(self) -> bool:
+        """True als het actieve project met "Probeer direct met demodata" is gemaakt."""
+        return self.project_dir is not None and self.project_dir == self.demo_dir
+
+    @property
     def has_output(self) -> bool:
         """True als er minstens één definitief outputbestand in het project staat.
 
@@ -115,7 +123,7 @@ class NoActiveUserError(RuntimeError):
 
 
 #: Sleutels in de gebruikersinstellingen waarmee de state een herstart overleeft.
-_PERSISTED = ("project_dir", "wizard_mode")
+_PERSISTED = ("project_dir", "wizard_mode", "demo_dir")
 _SETTINGS_KEY = "active_state"
 
 #: Boven dit aantal states in het geheugen worden states zonder project vergeten.
@@ -199,6 +207,9 @@ class _StateRegistry:
         mode = saved.get("wizard_mode")
         if isinstance(mode, str):
             state.wizard_mode = mode
+        demo = saved.get("demo_dir")
+        if isinstance(demo, str):
+            state.demo_dir = demo
         return state
 
     def forget(self, username: str) -> None:

@@ -96,6 +96,23 @@ def remember_wizard_mode(mode: str) -> None:
     user_settings()[_STORAGE_KEY] = stored
 
 
+def prefill(*, dataset: str, years: list[int], weeks: str) -> None:
+    """Zet jaren, weken en dataset klaar op Uitvoeren; de rest blijft staan.
+
+    Args:
+        dataset: GUI-label van de dataset (bijv. ``CWF``).
+        years: Prognosejaren.
+        weeks: Weken zoals in het invoerveld (bijv. ``"6 20"``).
+    """
+    stored = dict(user_settings().get(_STORAGE_KEY, {}))
+    user_settings()[_STORAGE_KEY] = {
+        **stored,
+        "dataset": dataset,
+        "years": list(years),
+        "weeks": weeks,
+    }
+
+
 # ---------------------------------------------------------------------------
 # Validatiehulpfuncties (pure logica, geen NiceGUI)
 # ---------------------------------------------------------------------------

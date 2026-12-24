@@ -56,6 +56,10 @@ resultatenoverzicht, met per opleiding de prognose, het interval en het
 betrouwbaarheidslabel. Week 6 is vroeg in de aanmeldcyclus, dus verwacht vooral
 Oranje en Rood. Ideaal om de tool te verkennen zonder eigen data.
 
+Bovenaan de resultaten van de demo staan drie vervolgstappen: week 6 vergelijken
+met week 20 (beide weken staan dan klaar op *Uitvoeren*), het filter aanpassen, of
+een project opzetten met je eigen data.
+
 Tijdens het downloaden zie je hoeveel procent binnen is. Lukt de download niet
 (bijvoorbeeld door een trage of wegvallende verbinding), dan stopt hij na hooguit
 vijf minuten met een duidelijke melding en een knop terug naar de startpagina.
@@ -109,9 +113,8 @@ telbestanden en het oktober-bestand; individuele aanmelddata is niet nodig. Op d
 plek, in de wizard, zodat hij altijd past bij de bestanden die je hebt
 geüpload. Met **Wijzigen** ga je terug naar de modus-keuze. Kies je niets, dan
 staat de modus op *CWF*. De **Resultaten**-pagina toont elke opleiding als **naam (code)**, bijv. `B Psychologie (56604)` — zie [Opleidingsnamen](je-data-voorbereiden.md#opleidingsnamen) voor waar de naam vandaan komt. Bij een CWF-run toont de **Resultaten**-pagina per opleiding
-ook het predictie-interval en het betrouwbaarheidslabel (Groen/Oranje/Rood); de
-detailgrafiek van een opleiding tekent het interval als foutbalk. Zie
-[CWF-model](methodologie/cwf.md) voor wat de labels betekenen.
+ook het predictie-interval en het betrouwbaarheidslabel (Groen/Oranje/Rood). Zie
+[Resultaten bekijken](#resultaten-bekijken) voor wat je op die pagina kunt doen.
 
 Nieuwe gebruikers volgen deze stappen van boven naar beneden; de stap-indicator
 bovenaan toont waar je bent. Terugkerende gebruikers springen via de zijbalk
@@ -259,6 +262,45 @@ voorspelling (instroom van vorig jaar).
 De pagina **Methodologie** (via de startpagina) beschrijft alle vier de sporen en
 toont ze in het stroomdiagram; het CWF-model staat daar als eigen band die direct
 naar de voorspelde instroom loopt.
+
+## Resultaten bekijken
+
+**Kies jaar en week.** Bevat je run meerdere collegejaren of voorspelweken, dan
+kies je bovenaan welke je bekijkt. De pagina opent met het laatste jaar en de
+laatste week daarvan. Tegels, tabel en totalen gaan altijd over die ene keuze:
+voorspellingen uit verschillende weken gaan over dezelfde studenten en mag je dus
+niet optellen.
+
+**Totale voorspelling.** De eerste tegel telt alle voorspellingen van het gekozen
+jaar en de gekozen week op. Is de werkelijke instroom van al die rijen bekend, dan
+staat die eronder. Combinaties zonder voorspelling tellen niet mee; de pagina meldt
+hoeveel dat er zijn. Er staat bewust geen interval bij het totaal: de intervallen
+gelden per opleiding × herkomst × examentype en zijn niet op te tellen.
+
+**Zoeken en filteren.** Zoek op naam of code en filter op herkomst, examentype en,
+bij een CWF-run, het label. Onder de filters staan het aantal rijen en het totaal
+van je selectie. De filters gelden alleen voor de tabel, niet voor de tegels.
+
+**Uitleg bij de tabel.** Het blok *Hoe lees je deze tabel?* legt het label, het
+interval en de MAPE uit, met de grenzen uit jouw configuratie. Label en MAPE kunnen
+een andere kleur hebben: het label zegt **vooraf** hoe zeker de voorspelling is, de
+MAPE **achteraf** hoe goed hij was.
+
+**Detailvenster.** Klik op een opleiding voor:
+
+- de voorspelling naast de werkelijke instroom, met het interval als foutbalk;
+- een toelichting op het label. De uitvoer bevat wel de vulgraad, maar niet de
+  fouten uit eerdere jaren. Ligt het niet aan de vulgraad, dan noemt de toelichting
+  daarom de redenen die overblijven. Zie
+  [Betrouwbaarheidslabel](methodologie/cwf.md#betrouwbaarheidslabel) voor de regels;
+- het **aanmeldverloop**: de gewogen vooraanmeldingen per week, met hooguit drie
+  eerdere jaren ter vergelijking. De stippellijn is de voorspelweek; wat erna komt,
+  kende het model nog niet. Het verloop komt uit de huidige invoerbestanden van je
+  project. Heb je die na de run vervangen, dan kan het afwijken van wat het model
+  zag. Bij een project zonder cumulatief invoerbestand is er geen verloop.
+
+**Download uitkomsten** geeft een zip met alle uitvoer van het project: de
+Excel-bestanden en de dashboards.
 
 ## Gehoste versie (webapp)
 

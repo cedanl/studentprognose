@@ -1,8 +1,12 @@
 """Tests voor gui.results_io — samenvatten van de voorspellingsoutput."""
 
+import io
+import zipfile
+
 import pandas as pd
 
 from gui import results_io
+from studentprognose.models.cwf import CWFParams
 
 
 def _sample_output():
@@ -226,3 +230,138 @@ def test_zip_output_dir_contains_outputs_and_dashboards(tmp_path):
         ]
     with zipfile.ZipFile(io.BytesIO(zip_output_dir(str(tmp_path / "weg")))) as zf:
         assert zf.namelist() == []
+
+
+# --- Voorspeld jaar en week, zoeken, totalen en uitleg (#355) -----------------
+
+
+def _multi_moment_output():
+    """Twee opleidingen × twee herkomsten, voorspeld in 2 jaren × 3 weken."""
+    rows = []
+    for year in (2024, 2025):
+        for week in (6, 10, 45):
+            for code, name in ((1, "B Aardrijkskunde"), (2, "M Biologie")):
+                for origin in ("NL", "EER"):
+                    rows.append(
+                        {
+                            "Croho groepeernaam": code,
+                            "Opleidingsnaam": name,
+                            "Herkomst": origin,
+                            "Examentype": "Bachelor" if code == 1 else "Master",
+                            "Collegejaar": year,
+                            "Weeknummer": week,
+                            "Prognose_cwf": 100.0 + week,
+                            "cwf_ondergrens": 80.0,
+                            "cwf_bovengrens": 190.0,
+                            "cwf_betrouwbaarheid": "Groen" if origin == "NL" else "Rood",
+                            "cwf_vulgraad": 0.95 if origin == "NL" else 0.1,
+                            "Aantal_studenten": 90.0 if year == 2024 else None,
+                        }
+                    )
+    return pd.DataFrame(rows)
+
+
+def test_prediction_moments_in_academic_order():
+    # Week 45 valt in het najaar en komt dus vóór week 6 van hetzelfde collegejaar.
+    moments = results_io.prediction_moments(_multi_moment_output())
+    assert moments == {2024: [45, 6, 10], 2025: [45, 6, 10]}
+
+
+def test_prediction_moments_ignores_weeks_without_prediction():
+    assert results_io.prediction_moments(_sample_output()) == {2024: [10]}
+    assert results_io.prediction_moments(pd.DataFrame({"x": [1]})) == {}
+
+
+def test_every_programme_appears_once_per_moment():
+    df = _multi_moment_output()
+    keys = ("opleiding", "herkomst", "examentype")
+    everything = results_io.programme_rows(df)
+    # Zonder keuze staat elke combinatie er zes keer in: de fout uit #355.
+    assert len({tuple(r[k] for k in keys) for r in everything}) == len(everything) / 6
+
+    for year, weeks in results_io.prediction_moments(df).items():
+        for week in weeks:
+            moment = results_io.select_moment(df, year, week)
+            rows = results_io.programme_rows(moment)
+            assert len(rows) == 4
+            assert len({tuple(r[k] for k in keys) for r in rows}) == 4
+            assert {(r["jaar"], r["week"]) for r in rows} == {(year, week)}
+            kpis = results_io.compute_kpis(moment)
+            assert (kpis["year"], kpis["week"]) == (year, week)
+
+
+def test_programme_row_ids_are_unique():
+    # De opleidingscode is niet uniek: dezelfde code komt per herkomst terug.
+    ids = [r["id"] for r in results_io.programme_rows(_multi_moment_output())]
+    assert len(set(ids)) == len(ids) == 24
+
+
+def test_count_without_prediction():
+    df = results_io.select_moment(_multi_moment_output(), 2024, 6)
+    assert results_io.count_without_prediction(df) == 0
+    df.iloc[0, df.columns.get_loc("Prognose_cwf")] = None
+    assert results_io.count_without_prediction(df) == 1
+
+
+def test_filter_records():
+    rows = results_io.programme_rows(
+        results_io.select_moment(_multi_moment_output(), 2024, 6)
+    )
+    count = lambda **kw: len(results_io.filter_records(rows, **kw))  # noqa: E731
+    assert count() == 4
+    assert count(search="BIO") == 2
+    assert count(search="biologie m") == 2  # woorden in willekeurige volgorde
+    assert count(search="aardrijkskunde", herkomst="NL") == 1
+    assert count(examentype="Master", betrouwbaarheid="Rood") == 1
+    assert count(search="bestaat niet") == 0
+    assert count(search=None, herkomst=None) == 4  # leeggemaakt zoekveld
+
+
+def test_totals_only_compare_complete_actuals():
+    df = _multi_moment_output()
+    known = results_io.programme_rows(results_io.select_moment(df, 2024, 6))
+    assert results_io.totals(known) == {"voorspelling": 424.0, "werkelijk": 360.0}
+    known[0]["werkelijk"] = None
+    assert results_io.totals(known) == {"voorspelling": 424.0, "werkelijk": None}
+    assert results_io.totals([]) == {"voorspelling": None, "werkelijk": None}
+
+
+def test_format_helpers_use_dutch_notation():
+    assert results_io.format_count(27836.4) == "27.836"
+    assert results_io.format_count(None) == "—"
+    assert results_io.format_percentage(0.1234, 1) == "12,3%"
+
+
+def test_label_explanation_names_the_cause():
+    params = CWFParams()
+
+    def explain(label, fill):
+        return results_io.label_explanation(
+            {"betrouwbaarheid": label, "vulgraad": fill}, params
+        )
+
+    assert "te vroeg" in explain("Rood", 0.1)
+    # Genoeg binnen en toch Rood: dan ligt het aan de historie, niet aan de week.
+    assert "te vroeg" not in explain("Rood", 0.6)
+    assert "minder dan 3 eerdere jaren" in explain("Rood", 0.6)
+    assert "minstens 90% nodig" in explain("Oranje", 0.6)
+    assert "niet steeds dicht genoeg" in explain("Oranje", 0.95)
+    assert "steeds dichtbij" in explain("Groen", 0.95)
+    assert explain("Rood", None)  # oudere uitvoer zonder vulgraad
+    assert explain(None, 0.5) is None
+
+
+def test_label_texts_follow_configured_thresholds():
+    params = CWFParams(reliability_orange_min_fill=0.3, reliability_green_min_fill=0.8)
+    legend = dict(results_io.label_legend(params))
+    assert list(legend) == ["Groen", "Oranje", "Rood"]
+    assert "80%" in legend["Groen"] and "30%" in legend["Rood"]
+    row = {"betrouwbaarheid": "Rood", "vulgraad": 0.25}
+    assert "minder dan 30%" in results_io.label_explanation(row, params)
+
+
+def test_zip_skips_office_lock_files(tmp_path):
+    for name in ("output_a.xlsx", "~$output_a.xlsx", ".~lock.output_a.xlsx#"):
+        (tmp_path / name).write_text("x")
+    with zipfile.ZipFile(io.BytesIO(results_io.zip_output_dir(str(tmp_path)))) as zf:
+        assert zf.namelist() == ["output_a.xlsx"]
