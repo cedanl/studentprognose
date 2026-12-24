@@ -68,38 +68,6 @@ def test_programme_rows_sorted_by_deviation():
     assert records[0]["kleur"] == "negative"  # MAPE 0.25
 
 
-def test_audit_diff_needs_two_runs():
-    single = _sample_output().assign(Run_date="2024-01-01")
-    assert results_io.audit_diff(single)["available"] is False
-
-
-def test_audit_diff_detects_new_and_shifts():
-    run1 = pd.DataFrame(
-        {
-            "Croho groepeernaam": ["B A"],
-            "Herkomst": ["NL"],
-            "Examentype": ["Bachelor"],
-            "Weeknummer": [10],
-            "SARIMA_cumulative": [100.0],
-            "Run_date": ["2024-01-01"],
-        }
-    )
-    run2 = pd.DataFrame(
-        {
-            "Croho groepeernaam": ["B A", "B NEW"],
-            "Herkomst": ["NL", "NL"],
-            "Examentype": ["Bachelor", "Master"],
-            "Weeknummer": [10, 10],
-            "SARIMA_cumulative": [130.0, 40.0],  # B A +30%
-            "Run_date": ["2024-01-08", "2024-01-08"],
-        }
-    )
-    diff = results_io.audit_diff(pd.concat([run1, run2], ignore_index=True))
-    assert diff["available"] is True
-    assert any("B NEW" in p for p in diff["new_programmes"])
-    assert diff["shifts"] and abs(diff["shifts"][0]["verschil"] - 0.30) < 1e-9
-
-
 def test_programme_rows_include_cwf_interval_and_label():
     df = pd.DataFrame({
         "Croho groepeernaam": ["A"], "Herkomst": ["NL"], "Examentype": ["Bachelor"],
@@ -197,16 +165,6 @@ def test_programme_rows_fall_back_to_duo_for_older_output():
 def test_programme_rows_keep_legacy_names():
     rows = results_io.programme_rows(_sample_output())
     assert {r["naam"] for r in rows} == {"B A", "B B"}
-
-
-def test_audit_diff_labels_programmes_with_names():
-    base = {"Herkomst": ["NL"], "Examentype": ["Bachelor"], "Weeknummer": [10]}
-    run1 = pd.DataFrame({**base, "Croho groepeernaam": [59320], "SARIMA_cumulative": [100.0],
-                         "Run_date": ["2024-01-01"]})
-    run2 = pd.DataFrame({**base, "Croho groepeernaam": [59320], "SARIMA_cumulative": [150.0],
-                         "Run_date": ["2024-01-08"]})
-    diff = results_io.audit_diff(pd.concat([run1, run2], ignore_index=True))
-    assert diff["shifts"][0]["opleiding"].startswith("B Security Studies (59320)")
 
 
 def test_zip_output_dir_contains_outputs_and_dashboards(tmp_path):

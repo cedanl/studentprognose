@@ -2,9 +2,9 @@
 
 Toont na een run een gelikt overzicht: KPI-tiles, een op afwijking gesorteerde
 opleidingentabel met kleurcodering, zoeken en filters (klikbaar voor een
-detailvenster met toelichting en aanmeldverloop), een model-vergelijking en een
-audittrail-diff met de vorige run. Bij meerdere voorspelde jaren of weken toont de
-pagina er steeds één, zodat tegels, tabel en totalen bij elkaar horen (#355).
+detailvenster met toelichting en aanmeldverloop) en een model-vergelijking. Bij
+meerdere voorspelde jaren of weken toont de pagina er steeds één, zodat tegels,
+tabel en totalen bij elkaar horen (#355).
 """
 
 from __future__ import annotations
@@ -349,9 +349,7 @@ class _ResultsView:
             self._content = ui.column().classes("w-full gap-4")
             self._render_content()
             self._render_dashboards()
-            with ui.row().classes("items-center gap-2"):
-                self._render_audit_button()
-                self._render_download_button()
+            self._render_download_button()
 
     # --- Voorspeld jaar en week -----------------------------------------------
 
@@ -850,7 +848,7 @@ class _ResultsView:
                 "het model nog niet."
             ).classes("text-xs opacity-60")
 
-    # --- Downloaden en audittrail-diff ----------------------------------------
+    # --- Downloaden -----------------------------------------------------------
 
     def _render_download_button(self) -> None:
         ui.button(
@@ -883,60 +881,3 @@ class _ResultsView:
             )
             return
         ui.download.content(content, f"{project}-uitkomsten.zip")
-
-    def _render_audit_button(self) -> None:
-        ui.button(
-            "Vergelijk met vorige run",
-            icon="compare_arrows",
-            on_click=self._show_audit,
-        ).props("outline")
-
-    def _show_audit(self) -> None:
-        totaal_path = self._totaal_path()
-        if totaal_path is None or not os.path.isfile(totaal_path):
-            ui.notify("Geen audittrail gevonden.", type="warning")
-            return
-        try:
-            totaal = results_io.load_output(totaal_path)
-        except Exception as exc:  # noqa: BLE001
-            ui.notify(f"Audittrail niet leesbaar: {exc}", type="negative")
-            return
-        diff = results_io.audit_diff(totaal)
-        with ui.dialog() as dialog, ui.card().classes("w-[36rem] max-w-full"):
-            ui.label("Vergelijking met vorige run").classes("text-lg font-medium")
-            if not diff.get("available"):
-                ui.label(
-                    "Er is nog geen tweede run om mee te vergelijken. Draai de "
-                    "pipeline nog eens om verschillen te zien."
-                ).classes("text-sm opacity-70")
-            else:
-                ui.label(f"Nieuwe opleidingen: {len(diff['new_programmes'])}").classes(
-                    "font-medium"
-                )
-                for p in diff["new_programmes"][:20]:
-                    ui.label(f"• {p}").classes("text-sm")
-                ui.separator()
-                ui.label(f"Grote verschuivingen (≥10%): {len(diff['shifts'])}").classes(
-                    "font-medium"
-                )
-                for s in diff["shifts"][:20]:
-                    ui.label(
-                        f"• {s['opleiding']}: {s['oud']} → {s['nieuw']} "
-                        f"({s['verschil'] * 100:+.0f}%)"
-                    ).classes("text-sm")
-            with ui.row().classes("w-full justify-end"):
-                ui.button("Sluiten", on_click=dialog.close).props("flat")
-        dialog.open()
-
-    def _totaal_path(self) -> str | None:
-        """Leid het bijbehorende ``_totaal``-auditbestand af van het outputpad.
-
-        Geeft ``None`` als het bestand niet de verwachte ``output_``-prefix heeft,
-        zodat een onverwachte naam geen misvormd pad oplevert.
-        """
-        name = os.path.basename(self._path)  # output_first-years_cumulatief.xlsx
-        prefix = "output_"
-        if not name.startswith(prefix):
-            return None
-        totaal = "_totaal_" + name[len(prefix) :]
-        return os.path.join(os.path.dirname(self._path), totaal)

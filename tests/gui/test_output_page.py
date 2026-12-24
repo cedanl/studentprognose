@@ -40,6 +40,7 @@ async def main(project):
         await user.should_see("2025 · wk 10")
         await user.should_see("Hoe lees je deze tabel?")
         await user.should_not_see("Delen met CEDA")
+        await user.should_not_see("Vergelijk met vorige run")
         await user.should_not_see("De demo is klaar")
 
         # Filter blijft staan als je een ander jaar kiest.
