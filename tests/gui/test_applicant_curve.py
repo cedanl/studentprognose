@@ -68,6 +68,14 @@ def test_cwf_curve_includes_unknown_origin(tmp_path):
     assert cumulative.years[2024][1][2] == 6
 
 
+@pytest.mark.parametrize("is_cwf", [True, False])
+def test_curve_adds_enrolments(tmp_path, is_cwf):
+    rows = [{**row, "Inschrijvingen": 5} for row in _raw_rows()]
+    output = _project(tmp_path, rows)
+    curve = applicant_curve.curve_for_output(output, {}, _ROW, is_cwf=is_cwf)
+    assert [value for _, _, value in curve.years[2024]] == [45.0, 11.0]
+
+
 def test_curve_missing_file_or_programme(tmp_path):
     output = _project(tmp_path, _raw_rows())
     other = {**_ROW, "opleiding": "99999"}

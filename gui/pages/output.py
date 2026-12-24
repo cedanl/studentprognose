@@ -278,7 +278,7 @@ def _curve_figure(
         xaxis=dict(
             title="Week", tickmode="array", tickvals=shown, ticktext=[ticks[t] for t in shown]
         ),
-        yaxis=dict(title="Gewogen aanmeldingen", rangemode="tozero", gridcolor="#eeeeee"),
+        yaxis=dict(title="Aanmeldingen", rangemode="tozero", gridcolor="#eeeeee"),
     )
     return fig
 
@@ -843,9 +843,9 @@ class _ResultsView:
                 return
             ui.plotly(_curve_figure(curve, row["jaar"], row["week"])).classes("w-full")
             ui.label(
-                "Gewogen vooraanmeldingen per week, uit de huidige invoerbestanden van "
-                "dit project. De stippellijn is de voorspelweek; wat erna komt, kende "
-                "het model nog niet."
+                "Gewogen vooraanmelders plus inschrijvingen per week, uit de huidige "
+                "invoerbestanden van dit project. De stippellijn is de voorspelweek; "
+                "wat erna komt, kende het model nog niet."
             ).classes("text-xs opacity-60")
 
     # --- Downloaden -----------------------------------------------------------

@@ -404,6 +404,8 @@ def label_explanation(row: dict, params: CWFParams) -> str | None:
 
     De uitvoer bevat de vulgraad, maar niet de fouten uit eerdere jaren. Is de
     vulgraad niet de oorzaak, dan noemt de tekst daarom de overgebleven redenen.
+    Bij Rood verwijst de tekst niet naar eerdere jaren als bron van de vulgraad:
+    zonder historie rekent het model die uit het lopende jaar zelf.
 
     Args:
         row: Tabelrij uit :func:`programme_rows`.
@@ -425,17 +427,19 @@ def label_explanation(row: dict, params: CWFParams) -> str | None:
         reason = "het model zat er toen steeds dichtbij"
         return f"{seen}, en {reason}." if seen else f"{reason.capitalize()}."
     if label == LABEL_RED:
+        if row.get("voorspelling") == 0:
+            return "Het model voorspelt hier 0 studenten. Dan is het label altijd Rood."
         if fill is not None and fill < params.reliability_orange_min_fill:
             return (
-                f"{seen}. Dat is minder dan "
+                f"Naar schatting is nu {format_percentage(fill, 1)} van de "
+                "aanmeldingen binnen. Dat is minder dan "
                 f"{format_percentage(params.reliability_orange_min_fill)}: te vroeg "
                 "voor een betrouwbare voorspelling."
             )
-        reason = (
-            f"er zijn minder dan {params.reliability_min_own_years} eerdere jaren om "
-            "het model op te toetsen, of het model zat er in een eerder jaar ver naast"
+        return (
+            f"Er zijn minder dan {params.reliability_min_own_years} eerdere jaren om "
+            "het model op te toetsen, of het model zat er in een eerder jaar ver naast."
         )
-        return f"{seen}, maar {reason}." if seen else f"{reason.capitalize()}."
     if fill is not None and fill < params.reliability_green_min_fill:
         return (
             f"{seen}. Voor Groen is minstens "

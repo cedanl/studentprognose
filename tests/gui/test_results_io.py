@@ -305,6 +305,11 @@ def test_label_explanation_names_the_cause():
     assert "minstens 90% nodig" in explain("Oranje", 0.6)
     assert "niet steeds dicht genoeg" in explain("Oranje", 0.95)
     assert "steeds dichtbij" in explain("Groen", 0.95)
+    # Zonder historie komt de vulgraad uit het lopende jaar: geen claim over toen.
+    assert "In eerdere jaren was" not in explain("Rood", 1.0)
+    assert "In eerdere jaren was" not in explain("Rood", 0.1)
+    zero = {"betrouwbaarheid": "Rood", "vulgraad": 0.95, "voorspelling": 0.0}
+    assert "0 studenten" in results_io.label_explanation(zero, params)
     assert explain("Rood", None)  # oudere uitvoer zonder vulgraad
     assert explain(None, 0.5) is None
 

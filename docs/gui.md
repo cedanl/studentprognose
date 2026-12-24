@@ -291,10 +291,13 @@ MAPE **achteraf** hoe goed hij was.
 - de voorspelling naast de werkelijke instroom, met het interval als foutbalk;
 - een toelichting op het label. De uitvoer bevat wel de vulgraad, maar niet de
   fouten uit eerdere jaren. Ligt het niet aan de vulgraad, dan noemt de toelichting
-  daarom de redenen die overblijven. Zie
+  daarom de redenen die overblijven. Bij een voorspelling van 0 studenten is het
+  label altijd Rood. Zie
   [Betrouwbaarheidslabel](methodologie/cwf.md#betrouwbaarheidslabel) voor de regels;
-- het **aanmeldverloop**: de gewogen vooraanmeldingen per week, met hooguit drie
-  eerdere jaren ter vergelijking. De stippellijn is de voorspelweek; wat erna komt,
+- het **aanmeldverloop**: de gewogen vooraanmelders plus inschrijvingen per week,
+  met hooguit drie eerdere jaren ter vergelijking. Dat is ook waar het model mee
+  rekent: na de aanmelddeadline worden vooraanmelders inschrijvingen. Ontbreken
+  inschrijvingen in je data, dan daalt de lijn in de late weken. De stippellijn is de voorspelweek; wat erna komt,
   kende het model nog niet. Het verloop komt uit de huidige invoerbestanden van je
   project. Heb je die na de run vervangen, dan kan het afwijken van wat het model
   zag. Bij een project zonder cumulatief invoerbestand is er geen verloop.

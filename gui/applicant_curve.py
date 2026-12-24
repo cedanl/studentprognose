@@ -2,8 +2,9 @@
 
 Pure logica (geen NiceGUI). De uitvoer van een run bevat bij het CWF-model alleen
 de voorspelweek; het verloop komt daarom uit het invoerbestand van het project.
-De voorbewerking is die van het pakket zelf, zodat de curve precies de
-aanmeldingen toont waar het model mee rekent.
+De voorbewerking is die van het pakket zelf. De curve toont gewogen vooraanmelders
+plus inschrijvingen, net als de invoer van het model: na de aanmelddeadline worden
+vooraanmelders inschrijvingen, en zonder die laatste zou de lijn onterecht dalen.
 """
 
 from __future__ import annotations
@@ -18,7 +19,8 @@ from gui import hosting
 from studentprognose.config import get_final_academic_week, load_defaults
 from studentprognose.utils.weeks import week_sort_key
 
-_VALUE = "Gewogen vooraanmelders"
+_VALUE = "Aanmeldingen"
+_PARTS = ["Gewogen vooraanmelders", "Inschrijvingen"]
 _KEYS = ["Croho groepeernaam", "Herkomst", "Examentype"]
 
 #: Aantal eerdere jaren dat ter vergelijking wordt getoond.
@@ -30,7 +32,7 @@ class ApplicantCurve:
     """Aanmeldverloop van één opleiding × herkomst × examentype.
 
     Attributes:
-        years: ``{jaar: [(positie, weeknummer, gewogen aanmeldingen), ...]}``, in
+        years: ``{jaar: [(positie, weeknummer, aanmeldingen), ...]}``, in
             academische volgorde. ``positie`` is de plek in het academisch jaar.
         week_position: Positie van de voorspelweek.
     """
@@ -80,7 +82,10 @@ def _load_curves(path: str, _mtime: int, redistribute_unknown: bool) -> pd.DataF
     data = prepare_cumulative_data(pd.read_csv(path, sep=";", skiprows=[1]))
     if redistribute_unknown:
         data = redistribute_unknown_origin(data)
-    data = data.assign(**{key: data[key].astype(str) for key in _KEYS})
+    data = data.assign(
+        **{key: data[key].astype(str) for key in _KEYS},
+        **{_VALUE: data[_PARTS].fillna(0).sum(axis=1)},
+    )
     return data.groupby([*_KEYS, "Collegejaar", "Weeknummer"], as_index=False)[
         _VALUE
     ].sum()
