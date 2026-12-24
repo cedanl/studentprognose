@@ -1,6 +1,7 @@
 """Tests voor gui.results_io — samenvatten van de voorspellingsoutput."""
 
 import io
+import json
 import zipfile
 
 import pandas as pd
@@ -321,6 +322,27 @@ def test_label_texts_follow_configured_thresholds():
     assert "80%" in legend["Groen"] and "30%" in legend["Rood"]
     row = {"betrouwbaarheid": "Rood", "vulgraad": 0.25}
     assert "minder dan 30%" in results_io.label_explanation(row, params)
+
+
+def test_programme_rows_are_valid_json_with_infinite_mape():
+    # Werkelijke instroom 0 geeft een oneindige MAPE; JSON kent die waarde niet.
+    df = pd.DataFrame(
+        [
+            {
+                "Croho groepeernaam": 56604,
+                "Herkomst": "NL",
+                "Examentype": "Bachelor",
+                "Collegejaar": 2024,
+                "Weeknummer": 6,
+                "SARIMA_cumulative": 3.0,
+                "Aantal_studenten": 0,
+                "MAPE_SARIMA_cumulative": float("inf"),
+            }
+        ]
+    )
+    rows = results_io.programme_rows(df)
+    assert (rows[0]["mape"], rows[0]["kleur"]) == (None, "grey")
+    json.dumps(rows, allow_nan=False)
 
 
 def test_zip_skips_office_lock_files(tmp_path):

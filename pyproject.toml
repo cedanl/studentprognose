@@ -71,6 +71,13 @@ docs = [
     "pymdown-extensions>=11.0.1",
 ]
 
+[tool.uv]
+# orjson (via NiceGUI) t/m 3.13.0 heeft drie lekken zonder gerepareerde versie:
+# GHSA-x24x-6cph-g679, GHSA-8w9h-qcf8-jg86 en GHSA-xx49-6mph-j9xm. NiceGUI valt
+# zonder orjson terug op de json-module van Python. Deze regel kan weg zodra er
+# een veilige versie is.
+override-dependencies = ["orjson ; python_version < '0'"]
+
 [tool.hatch.version]
 source = "vcs"
 

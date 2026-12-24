@@ -10,6 +10,7 @@ een run met meerdere jaren of weken kiest :func:`select_moment` er één (#355).
 from __future__ import annotations
 
 import glob
+import math
 import os
 
 import pandas as pd
@@ -478,13 +479,16 @@ def _pick_mape_for(pred_col: str | None) -> str | None:
 
 
 def _safe_float(value) -> float | None:
+    """Getal, of ``None`` bij een ontbrekende of oneindige waarde.
+
+    De MAPE is oneindig bij een werkelijke instroom van 0. NiceGUI kan NaN en
+    oneindig niet naar de browser sturen.
+    """
     try:
         f = float(value)
     except (TypeError, ValueError):
         return None
-    if pd.isna(f):
-        return None
-    return f
+    return f if math.isfinite(f) else None
 
 
 def _safe_int(value) -> int | None:
