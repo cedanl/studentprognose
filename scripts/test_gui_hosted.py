@@ -170,7 +170,10 @@ async def main() -> None:
             queue = get_queue()
             saw_waiting = saw_waiting or queue.waiting_count > 0
             max_running = max(max_running, queue.running_count)
-            if _outputs(anna_key) and _outputs(bob_key):
+            # Ook wachten tot de runs klaar zijn: na de uitvoer komen de
+            # dashboards nog.
+            busy = queue.running_count + queue.waiting_count
+            if not busy and _outputs(anna_key) and _outputs(bob_key):
                 break
         print(f"     beide demo's klaar na {time.time() - start:.0f} s")
         _check(saw_waiting, "de tweede run wachtte in de rij")
@@ -184,7 +187,10 @@ async def main() -> None:
         _check(hosting.is_within(a, hosting.projects_root(anna_key)), "project anna in opslag anna")
         _check(hosting.is_within(b, hosting.projects_root(bob_key)), "project bob in opslag bob")
 
-        await asyncio.sleep(1)
+        # Na een demo gaat de app na 0,8 s naar Resultaten. De simulatie deelt
+        # ui.navigate tussen alle gebruikers, dus wacht dat af: anders komt een
+        # andere gebruiker op die pagina terecht.
+        await asyncio.sleep(3)
         await anna.open("/output")
         await anna.should_see("Interactieve dashboards")
         await bob.open("/output")
