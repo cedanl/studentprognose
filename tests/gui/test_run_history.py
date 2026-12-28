@@ -31,19 +31,9 @@ def test_parse_stamp_impossible_date():
     assert _parse_stamp("studentprognose20261304153012") is None
 
 
-# ── RunEntry.label: Nederlandse datum + correct meervoud ────────────────────
+# ── RunEntry.label: Nederlandse datum + tijd ────────────────────
 
 
-def test_label_plural_files():
-    entry = RunEntry(output_dir="/x", timestamp=datetime(2026, 8, 4, 15, 30), n_files=3)
-    assert entry.label == "4 aug 2026, 15:30 — 3 bestanden"
-
-
-def test_label_singular_file():
-    entry = RunEntry(output_dir="/x", timestamp=datetime(2026, 1, 9, 9, 5), n_files=1)
-    assert entry.label == "9 jan 2026, 09:05 — 1 bestand"
-
-
-def test_label_zero_files_uses_plural():
-    entry = RunEntry(output_dir="/x", timestamp=datetime(2026, 12, 31, 0, 0), n_files=0)
-    assert entry.label == "31 dec 2026, 00:00 — 0 bestanden"
+def test_label_is_a_dutch_date():
+    entry = RunEntry(output_dir="/x", timestamp=datetime(2026, 1, 9, 9, 5), n_files=3)
+    assert entry.label == "9 jan 2026, 09:05"

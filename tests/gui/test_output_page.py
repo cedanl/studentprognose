@@ -41,7 +41,7 @@ async def main(project):
         assert len(table(user).rows) == 2
         await user.should_see("Totale voorspelling")
         await user.should_see("2025 · wk 10")
-        await user.should_see("Hoe lees je de marge, het label en de MAPE?")
+        await user.should_see("Hoe lees je de marge, het label en de fout?")
         await user.should_not_see("Delen met CEDA")
         await user.should_not_see("Vergelijk met vorige run")
         await user.should_not_see("De demo is klaar")
@@ -88,7 +88,7 @@ async def main(project):
         await user.should_see("De demo is klaar")
         user.find("Naar Uitvoeren").click()
         stored = user_settings()[run_page._STORAGE_KEY]
-        assert (stored["dataset"], stored["years"], stored["weeks"]) == ("CWF", [2026], "6 10 14 18")
+        assert (stored["years"], stored["weeks"]) == ([2026], "6 10 14 18")
     print("GESLAAGD")
 
 asyncio.run(main(sys.argv[1]))

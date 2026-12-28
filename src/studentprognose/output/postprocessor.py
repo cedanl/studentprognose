@@ -30,6 +30,7 @@ CWF_OUTPUT_COLUMNS = [
     "cwf_betrouwbaarheid",
     "cwf_vulgraad",
     "cwf_ratiofactor",
+    "cwf_gewicht",
 ]
 
 

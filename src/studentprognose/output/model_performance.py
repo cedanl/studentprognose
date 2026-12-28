@@ -53,7 +53,7 @@ UNPREDICTED = "Herkomst_zonder_voorspelling"
 UNPREDICTED_STUDENTS = "Studenten_zonder_voorspelling"
 
 NAIVE = "Naief_vorig_jaar"
-NAIVE_LABEL = "Naïef (vorig jaar)"
+NAIVE_LABEL = "Evenveel als vorig jaar"
 
 # Leesbare namen van alle voorspelkolommen. 'SARIMA_cumulative' bevat historisch
 # gezien de XGBoost-regressoroutput (#181); 'SARIMA_individual' is de SARIMA-
@@ -76,7 +76,7 @@ SHORT_LABELS: dict[str, str] = {
     "SARIMA_individual": "Individueel",
     "Prognose_ratio": "Ratio",
     "Prognose_cwf": "CWF",
-    NAIVE: "Naïef",
+    NAIVE: "Vorig jaar",
 }
 
 # Te evalueren kolommen per dashboardpagina, primair model eerst. Voor het

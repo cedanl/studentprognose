@@ -20,13 +20,9 @@ def _sample_output():
             "Examentype": ["Bachelor", "Bachelor", "Master", "Master"],
             "Collegejaar": [2024, 2024, 2024, 2024],
             "Weeknummer": [10, 11, 10, 11],
-            "SARIMA_cumulative": [100.0, None, 50.0, None],
+            "Prognose_cwf": [100.0, None, 50.0, None],
             "Aantal_studenten": [80.0, 80.0, 60.0, 60.0],
-            "Prognose_ratio": [90.0, 88.0, 55.0, 54.0],
-            "MAPE_SARIMA_cumulative": [0.25, None, 0.17, None],
-            "MAPE_Prognose_ratio": [0.12, None, 0.08, None],
-            "MAE_SARIMA_cumulative": [20.0, None, 10.0, None],
-            "MAE_Prognose_ratio": [10.0, None, 5.0, None],
+            "MAPE_Prognose_cwf": [0.25, None, 0.17, None],
         }
     )
 
@@ -35,23 +31,6 @@ def test_prediction_rows_anchors_on_prediction_week():
     rows = results_io.prediction_rows(_sample_output())
     assert len(rows) == 2  # alleen de week-10 verankerrijen
     assert set(rows["Weeknummer"]) == {10}
-
-
-def test_compute_kpis():
-    kpis = results_io.compute_kpis(_sample_output())
-    assert kpis["n_programmes"] == 2
-    assert kpis["year"] == 2024
-    assert kpis["week"] == 10
-    # Prognose_ratio heeft de laagste gemiddelde MAPE ((0.12+0.08)/2=0.10).
-    assert kpis["best_model"] == "Prognose_ratio"
-    assert abs(kpis["best_mape"] - 0.10) < 1e-9
-
-
-def test_model_comparison():
-    rows = results_io.prediction_rows(_sample_output())
-    comp = results_io.model_comparison(rows)
-    assert comp["SARIMA_cumulative"] == 15.0  # (20+10)/2
-    assert comp["Prognose_ratio"] == 7.5  # (10+5)/2
 
 
 def test_mape_bucket_thresholds():
@@ -70,6 +49,11 @@ def test_programme_rows_sorted_by_deviation():
     assert records[0]["kleur"] == "negative"  # MAPE 0.25
 
 
+def test_programme_rows_without_actuals_start_with_the_largest():
+    records = results_io.programme_rows(_sample_output().assign(Aantal_studenten=None))
+    assert [r["voorspelling"] for r in records] == [100.0, 50.0]
+
+
 def test_programme_rows_include_cwf_interval_and_label():
     df = pd.DataFrame({
         "Croho groepeernaam": ["A"], "Herkomst": ["NL"], "Examentype": ["Bachelor"],
@@ -77,7 +61,6 @@ def test_programme_rows_include_cwf_interval_and_label():
         "cwf_ondergrens": [80.0], "cwf_bovengrens": [104.0],
         "cwf_betrouwbaarheid": ["Groen"], "Aantal_studenten": [100.0],
     })
-    assert results_io.primary_prediction_column(df) == "Prognose_cwf"
     row = results_io.programme_rows(df)[0]
     assert row["voorspelling"] == 90.0
     assert (row["ondergrens"], row["bovengrens"]) == (80.0, 104.0)
@@ -88,8 +71,17 @@ def test_find_output_files_skips_empty_files(tmp_path):
     # Een leeg bestand is geen resultaat en mag de resultatenpagina niet breken (#322).
     (tmp_path / "output_first-years_cumulatief.xlsx").write_bytes(b"")
     _sample_output().to_excel(tmp_path / "output_first-years_cwf.xlsx", index=False)
-    names = [name for name, _ in results_io.find_output_files(str(tmp_path))]
-    assert names == ["output_first-years_cwf.xlsx"]
+    _sample_output().to_excel(tmp_path / "output_prelim_cwf.xlsx", index=False)
+    (tmp_path / "output_higher-years_cwf.xlsx").write_bytes(b"")
+    files = results_io.find_output_files(str(tmp_path))
+    assert files == [("Eerstejaars", str(tmp_path / "output_first-years_cwf.xlsx"))]
+
+
+def test_find_output_files_ignores_other_models(tmp_path):
+    """De GUI kent alleen het CWF-model; uitvoer van andere modellen blijft buiten beeld."""
+    for name in ("output_first-years_cumulatief.xlsx", "output_first-years_beide.xlsx"):
+        _sample_output().to_excel(tmp_path / name, index=False)
+    assert results_io.find_output_files(str(tmp_path)) == []
 
 
 def _make_dashboards(tmp_path, *rels):
@@ -99,27 +91,21 @@ def _make_dashboards(tmp_path, *rels):
         f.write_text("<html></html>")
 
 
-def test_dashboard_links_per_mode(tmp_path):
+def test_dashboard_links_only_cwf(tmp_path):
     _make_dashboards(
         tmp_path,
         "cwf/dashboard.html",
         "final/dashboard_cwf.html",
         "cumulative/dashboard.html",
     )
-    assert results_io.dashboard_links(str(tmp_path), "output_first-years_cwf.xlsx") == [
-        ("CWF", "cwf/dashboard.html"),
+    assert results_io.dashboard_links(str(tmp_path)) == [
+        ("Per opleiding", "cwf/dashboard.html"),
         ("Eindoverzicht", "final/dashboard_cwf.html"),
     ]
-    # Cumulatief heeft hier geen eigen eindoverzicht: alleen de modelpagina.
-    assert results_io.dashboard_links(
-        str(tmp_path), "output_first-years_cumulatief.xlsx"
-    ) == [("Cumulatief", "cumulative/dashboard.html")]
 
 
 def test_dashboard_links_empty_without_dashboards(tmp_path):
-    assert (
-        results_io.dashboard_links(str(tmp_path), "output_first-years_cwf.xlsx") == []
-    )
+    assert results_io.dashboard_links(str(tmp_path)) == []
 
 
 def test_resolve_dashboard_blocks_path_traversal(tmp_path):
@@ -128,13 +114,6 @@ def test_resolve_dashboard_blocks_path_traversal(tmp_path):
     assert results_io.resolve_dashboard(str(tmp_path), "cwf/dashboard.html")
     assert results_io.resolve_dashboard(str(tmp_path), "../secret.html") is None
     assert results_io.resolve_dashboard(str(tmp_path), "cwf/missing.html") is None
-
-
-def test_model_label_readable_names():
-    assert results_io.model_label("Prognose_ratio") == "Ratio-model"
-    assert results_io.model_label("SARIMA_cumulative") == "Cumulatief (SARIMA)"
-    assert results_io.model_label("Onbekend_model") == "Onbekend_model"
-    assert results_io.model_label(None) == ""
 
 
 def test_programme_rows_show_name_from_output_column():
@@ -146,7 +125,7 @@ def test_programme_rows_show_name_from_output_column():
             "Examentype": ["Bachelor", "Bachelor"],
             "Collegejaar": [2024, 2024],
             "Weeknummer": [10, 10],
-            "SARIMA_cumulative": [100.0, 50.0],
+            "Prognose_cwf": [100.0, 50.0],
         }
     )
     rows = {r["opleiding"]: r for r in results_io.programme_rows(df)}
@@ -158,7 +137,7 @@ def test_programme_rows_fall_back_to_duo_for_older_output():
     df = pd.DataFrame(
         {
             "Croho groepeernaam": [59320], "Herkomst": ["NL"], "Examentype": ["Bachelor"],
-            "Collegejaar": [2024], "Weeknummer": [10], "SARIMA_cumulative": [10.0],
+            "Collegejaar": [2024], "Weeknummer": [10], "Prognose_cwf": [10.0],
         }
     )
     assert results_io.programme_rows(df)[0]["naam"] == "B Security Studies (59320)"
@@ -246,8 +225,6 @@ def test_every_programme_appears_once_per_moment():
             assert len(rows) == 4
             assert len({tuple(r[k] for k in keys) for r in rows}) == 4
             assert {(r["jaar"], r["week"]) for r in rows} == {(year, week)}
-            kpis = results_io.compute_kpis(moment)
-            assert (kpis["year"], kpis["week"]) == (year, week)
 
 
 def test_programme_row_ids_are_unique():
@@ -335,9 +312,9 @@ def test_programme_rows_are_valid_json_with_infinite_mape():
                 "Examentype": "Bachelor",
                 "Collegejaar": 2024,
                 "Weeknummer": 6,
-                "SARIMA_cumulative": 3.0,
+                "Prognose_cwf": 3.0,
                 "Aantal_studenten": 0,
-                "MAPE_SARIMA_cumulative": float("inf"),
+                "MAPE_Prognose_cwf": float("inf"),
             }
         ]
     )
@@ -365,3 +342,37 @@ def test_typical_margin_is_median_share_of_prediction():
 
 def test_typical_margin_without_intervals_is_none():
     assert results_io.typical_margin([{"voorspelling": 10}]) is None
+
+
+def _known(prediction, actual, previous):
+    return {"voorspelling": prediction, "werkelijk": actual, "vorig_jaar": previous}
+
+
+def test_error_share_weighs_by_students_and_skips_incomplete_rows():
+    rows = [_known(110, 100, 80), _known(5, 10, 10), _known(50, 40, None), _known(9, None, 9)]
+    # Alleen de eerste twee zijn compleet: (10 + 5) / 110 en (20 + 0) / 110.
+    assert results_io.error_share(rows) == pytest.approx(15 / 110)
+    assert results_io.error_share(rows, "vorig_jaar") == pytest.approx(20 / 110)
+    assert results_io.error_share([]) is None
+
+
+def test_what_if_follows_the_model_formula():
+    row = {"voorspelling": 100.0, "gewicht": 0.5, "ratio": 0.4, "pijplijn": 200.0}
+    assert results_io.what_if(row, 0.0) == 100.0
+    assert results_io.what_if(row, 0.1) == pytest.approx(104.0)
+    assert results_io.what_if(row, -1.0) == pytest.approx(60.0)  # alleen eerdere jaren over
+    assert results_io.what_if({**row, "gewicht": None}, 0.1) is None
+
+
+def test_programme_rows_contain_last_years_intake_and_model_parts():
+    df = pd.DataFrame({
+        "Croho groepeernaam": [56604], "Herkomst": ["NL"], "Examentype": ["Bachelor"],
+        "Collegejaar": [2024], "Weeknummer": [10], "Prognose_cwf": [90.0],
+        "cwf_ratiofactor": [0.5], "cwf_gewicht": [0.8],
+        "Gewogen vooraanmelders": [100.0], "Ongewogen vooraanmelders": [120.0],
+        "Inschrijvingen": [10.0],
+    })
+    row = results_io.programme_rows(df, {(2023, "56604", "NL", "Bachelor"): 77.0})[0]
+    assert row["vorig_jaar"] == 77.0
+    assert (row["ratio"], row["gewicht"]) == (0.5, 0.8)
+    assert (row["pijplijn"], row["aanmeldingen"]) == (110.0, 130.0)

@@ -13,14 +13,15 @@ Zie ``gui/DESIGN.md`` voor de stijlgids.
 from __future__ import annotations
 
 import os
-import urllib.parse
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 
 from nicegui import ui
 
-from gui import hosting, nav, theme
+from gui import active_run, feedback, hosting, nav, run_history, theme
 from gui.components import style
+from gui.process import overridden_problems
 from gui.state import STATE
 
 
@@ -30,7 +31,7 @@ def _navigate(route: str) -> None:
 
 def _requires_project(route: str) -> bool:
     """True als de route pas zin heeft nadat er een project is gekozen."""
-    return route not in ("/", "/wizard")
+    return route not in ("/", "/wizard", "/methodologie")
 
 
 def _step_completed(route: str) -> bool:
@@ -104,7 +105,12 @@ def _project_block() -> None:
 def _nav_item(item: nav.NavItem, active: str) -> None:
     """Eén bestemming: actief, afgerond (vinkje), nog te doen of uitgeschakeld."""
     built = nav.is_available(item.route)
-    enabled = built and (STATE.is_initialised or not _requires_project(item.route))
+    enabled = built and (
+        STATE.is_initialised
+        or not _requires_project(item.route)
+        # Eerdere uitkomsten blijven te bekijken als er geen project open is.
+        or (item.route == "/output" and bool(run_history.find_historical_runs(root=STATE.root)))
+    )
     is_active = item.route == active
     done = item.step is not None and _step_completed(item.route)
     # Een uitgeschakelde q-btn vangt geen hover-events, dus de tooltip hangt aan
@@ -114,7 +120,7 @@ def _nav_item(item: nav.NavItem, active: str) -> None:
             item.label,
             icon=item.icon,
             on_click=(lambda r=item.route: _navigate(r)) if enabled else None,
-        ).props(f"flat align=left color={'primary' if is_active else 'grey-9'}")
+        ).props("flat align=left color=grey-9")
         if is_active:
             btn.props("aria-current=page")
         if done:
@@ -122,98 +128,91 @@ def _nav_item(item: nav.NavItem, active: str) -> None:
         if not enabled:
             btn.props("disable")
             wrapper.tooltip(
-                "Kies eerst een project (stap 1)" if built else "Nog in ontwikkeling"
+                "Zet eerst een project op (stap 1)" if built else "Nog in ontwikkeling"
             )
 
 
-def _feedback_button() -> None:
-    """Ronde ?-knop rechtsonder op elke pagina die het feedbackvenster opent."""
-    feedback = _feedback_dialog()
+def _feedback_button(active: str) -> None:
+    """Ronde knop rechtsonder op elke pagina die de vragenlijst opent."""
     with ui.page_sticky(position="bottom-right", x_offset=20, y_offset=20):
-        (
-            ui.button(icon="question_mark", on_click=feedback.open)
-            .props("round unelevated color=accent")
-            .tooltip("Feedback geven")
-        )
+        ui.button(icon="chat", on_click=lambda: _open_feedback(active)).props(
+            'round unelevated color=accent aria-label="Feedback geven"'
+        ).tooltip("Feedback geven")
 
 
-#: Ontvanger van feedback uit de GUI.
-FEEDBACK_ADDRESS = "ceda@surf.nl"
+def _open_feedback(active: str) -> None:
+    """Korte vragenlijst: twee vragen met knoppen en één open vraag."""
+    data_dir = hosting.get_config().data_dir if hosting.is_hosted() else None
+    answers: dict[str, str | None] = {}
 
-
-def feedback_mailto(text: str) -> str:
-    """Bouw een ``mailto:``-link met de feedback als berichttekst.
-
-    De GUI heeft geen eigen verzendkanaal; de feedback gaat via het
-    mailprogramma van de gebruiker, zodat er niets stil verloren gaat (#322).
-
-    Args:
-        text: De door de gebruiker ingevoerde feedback.
-
-    Returns:
-        Een URL-gecodeerde ``mailto:``-link.
-    """
-    query = urllib.parse.urlencode(
-        {"subject": "Feedback Studentprognose-GUI", "body": text.strip()},
-        quote_via=urllib.parse.quote,
-    )
-    return f"mailto:{FEEDBACK_ADDRESS}?{query}"
-
-
-def _feedback_dialog() -> ui.dialog:
-    """Bouw het feedback-dialoogvenster en geef de referentie terug."""
-    with ui.dialog() as dialog, ui.card().style(
-        "width: 440px; max-width: 95vw; border-radius: 16px; overflow: hidden; padding: 0;"
-    ):
-        with ui.row().classes("w-full items-center justify-between px-5 pt-4 pb-3").style(
-            "border-bottom: 1px solid #f0f0f0;"
-        ):
-            with ui.row().classes("items-center gap-2 no-wrap"):
-                ui.icon("chat_bubble_outline").classes("text-xl").style(
-                    f"color: {theme.ACCENT}"
-                )
-                ui.label("Feedback geven").classes("font-semibold text-base")
+    with ui.dialog() as dialog, ui.card().classes("w-[30rem] max-w-full gap-4"):
+        with ui.row().classes("w-full items-center justify-between no-wrap"):
+            ui.label("Wat vind je ervan?").classes("text-lg font-semibold")
             ui.button(icon="close", on_click=dialog.close).props(
-                "flat round dense color=grey-6"
+                'flat round dense color=grey-8 aria-label="Sluiten"'
             )
+        for key, (question, options) in feedback.QUESTIONS.items():
+            with ui.column().classes("w-full gap-1"):
+                ui.label(question).classes("text-sm font-medium")
+                ui.toggle(
+                    list(options),
+                    clearable=True,
+                    on_change=lambda e, key=key: answers.__setitem__(key, e.value),
+                ).props(
+                    f'unelevated spread no-caps toggle-color=primary color=grey-3 text-color=dark '
+                    f'aria-label="{question}"'
+                ).classes("w-full")
+        text = (
+            ui.textarea("Wat ging goed, en wat kan beter?")
+            .props(f"outlined autogrow maxlength={feedback.MAX_TEXT}")
+            .classes("w-full")
+        )
+        ui.label(
+            "We bewaren je antwoorden zonder je naam. Zet er geen persoonsgegevens in."
+            if data_dir
+            else "Je mailprogramma opent met je antwoorden; je verstuurt de mail zelf naar "
+            f"{feedback.FEEDBACK_ADDRESS}. Geen mailprogramma? Kopieer dan de tekst."
+        ).classes("text-xs").style(f"color:{theme.MUTED}")
 
-        with ui.column().classes("w-full gap-4 px-5 pt-4 pb-5"):
-            ui.label(
-                "Deel jouw gedachten, ideeën of meldingen. Je mailprogramma opent "
-                "met je tekst; verstuur de mail daar."
-            ).classes("text-sm leading-relaxed").style("color: #666;")
-            feedback_text = ui.textarea(placeholder="Typ hier jouw feedback…").props(
-                "outlined autogrow"
-            ).classes("w-full").style("font-size: 14px;")
-            with ui.row().classes("w-full items-center justify-between no-wrap gap-2"):
-                with ui.row().classes("items-center gap-1 no-wrap"):
-                    ui.icon("mail_outline").classes("text-sm").style("color: #aaa;")
-                    ui.label(FEEDBACK_ADDRESS).classes("text-xs font-mono").style(
-                        "color: #aaa;"
-                    )
-                with ui.row().classes("gap-2 no-wrap"):
-                    ui.button("Annuleren", on_click=dialog.close).props(
-                        "flat color=grey-7"
-                    )
+        def _filled() -> str | None:
+            message = feedback.as_text(answers, text.value or "")
+            if not message:
+                ui.notify("Beantwoord eerst minstens één vraag.", type="warning")
+            return message or None
 
-                    def _send() -> None:
-                        text = feedback_text.value or ""
-                        if not text.strip():
-                            ui.notify("Typ eerst je feedback.", type="warning", position="top")
-                            return
-                        dialog.close()
-                        ui.navigate.to(feedback_mailto(text))
-                        ui.notify(
-                            "Je mailprogramma wordt geopend — verstuur de mail daar.",
-                            type="info",
-                            position="top",
-                            timeout=5000,
-                        )
+        def _send() -> None:
+            message = _filled()
+            if message is None:
+                return
+            if data_dir is None:
+                ui.navigate.to(feedback.feedback_mailto(message))
+                dialog.close()
+                return
+            try:
+                feedback.store(data_dir, answers, text.value or "", active)
+            except OSError:
+                ui.notify(
+                    f"Opslaan lukte niet. Mail je feedback naar {feedback.FEEDBACK_ADDRESS}.",
+                    type="negative",
+                )
+                return
+            dialog.close()
+            ui.notify("Dank je wel! Je feedback is opgeslagen.", type="positive")
 
-                    ui.button("Open in mail", icon="send", on_click=_send).props(
-                        "unelevated color=accent"
-                    )
-    return dialog
+        def _copy() -> None:
+            message = _filled()
+            if message is not None:
+                ui.clipboard.write(message)
+                ui.notify("Gekopieerd.", type="positive")
+
+        with ui.row().classes("w-full justify-end gap-2"):
+            if data_dir is None:
+                ui.button("Kopieer tekst", icon="content_copy", on_click=_copy).props("flat")
+            ui.button(
+                "Versturen" if data_dir else "Open in mail", icon="send", on_click=_send
+            ).props("unelevated")
+    dialog.on("hide", dialog.delete)
+    dialog.open()
 
 
 def _account_menu() -> None:
@@ -223,7 +222,9 @@ def _account_menu() -> None:
     username = current_user() or ""
     anonymous = is_anonymous(username)
     tooltip = "Werkruimte in deze browser" if anonymous else username
-    with ui.button(icon="account_circle").props("flat dense round color=grey-9").tooltip(
+    with ui.button(icon="account_circle").props(
+        'flat dense round color=grey-9 aria-label="Je werkruimte"'
+    ).tooltip(
         tooltip
     ):
         with ui.menu():
@@ -234,9 +235,9 @@ def _account_menu() -> None:
                         "Je werkruimte hoort bij deze browser. Wis je je "
                         "cookies of gebruik je een andere browser, dan begin "
                         "je opnieuw."
-                    ).classes("text-xs opacity-60")
+                    ).classes("text-xs").style(f"color:{theme.MUTED}")
                 else:
-                    ui.label("Ingelogd als").classes("text-xs opacity-60")
+                    ui.label("Ingelogd als").classes("text-xs").style(f"color:{theme.MUTED}")
                     ui.label(username).classes("text-sm font-medium")
             ui.separator()
             ui.menu_item("Mijn data verwijderen", on_click=_confirm_delete_data)
@@ -285,14 +286,41 @@ def _confirm_delete_data() -> None:
     dialog.open()
 
 
-def _header(title: str, drawer: ui.left_drawer) -> None:
-    """Witte balk met menuknop (smal scherm), woordmerk, paginatitel en acties."""
+def confirm_close_project(target: str = "/") -> None:
+    """Vraag bevestiging en sluit daarna het project. De bestanden blijven bestaan.
 
-    def _reset() -> None:
+    Args:
+        target: Pagina waar je na het sluiten uitkomt.
+    """
+    name = "de demo" if STATE.is_demo else os.path.basename(STATE.project_dir or "")
+
+    def _close() -> None:
         STATE.project_dir = None
         STATE.config_saved = False
-        ui.navigate.to("/")
+        ui.navigate.to(target)
 
+    if hosting.is_hosted():
+        after = (
+            "Heb je al een voorspelling gemaakt, dan vind je die terug bij Resultaten. "
+            "Projecten worden na "
+            f"{hosting.get_config().retention_days} dagen zonder gebruik verwijderd."
+        )
+    else:
+        after = f"De bestanden blijven staan in {STATE.project_dir}."
+    with ui.dialog() as dialog, ui.card().classes("w-[30rem] max-w-full"):
+        ui.label("Project sluiten?").classes("text-lg font-semibold")
+        ui.label(f"Je sluit {name}. {after}").classes("text-sm break-words")
+        if active_run.busy(active_run.owner_key()) is not None:
+            ui.label("Je lopende voorspelling gaat gewoon door.").classes("text-sm")
+        with ui.row().classes("w-full justify-end gap-2 mt-2"):
+            ui.button("Annuleren", on_click=dialog.close).props("flat")
+            ui.button("Project sluiten", icon="close", on_click=_close).props("unelevated")
+    dialog.on("hide", dialog.delete)
+    dialog.open()
+
+
+def _header(title: str, drawer: ui.left_drawer) -> None:
+    """Witte balk met menuknop (smal scherm), woordmerk, paginatitel en acties."""
     with (
         ui.header(elevated=False)
         .classes("items-center justify-between no-wrap px-4 py-2")
@@ -302,9 +330,14 @@ def _header(title: str, drawer: ui.left_drawer) -> None:
             ui.button(icon="menu", on_click=drawer.toggle).props(
                 'flat round dense color=grey-9 aria-label="Menu"'
             ).classes("lt-md")
-            with ui.link(target="/").classes("no-underline").style(f"color:{theme.INK}"):
+            with (
+                ui.link(target="/")
+                .classes("no-underline")
+                .style(f"color:{theme.INK}")
+                .props('aria-label="Studentprognose, naar de startpagina"')
+            ):
                 with ui.row().classes("items-center gap-2 no-wrap"):
-                    ui.image("/gui-assets/logo.svg").classes("w-9 h-9")
+                    ui.image("/gui-assets/logo.svg").classes("w-9 h-9").props('alt=""')
                     ui.html(
                         '<span style="font-size:18px;font-weight:700;letter-spacing:-.4px">'
                         f'Student<span style="color:{theme.HIGHLIGHT}">prognose</span></span>'
@@ -316,12 +349,150 @@ def _header(title: str, drawer: ui.left_drawer) -> None:
             ui.image("/gui-assets/npuls-logo.svg").classes("w-24 gt-xs").props(
                 'alt="Npuls" fit=contain no-spinner'
             )
+            ui.button(
+                "Presenteren", icon="slideshow", on_click=lambda: ui.run_javascript("spPresent(true)")
+            ).props("flat dense color=grey-9").classes("sp-present-btn gt-sm").tooltip(
+                "Groot in beeld, zonder menu. Sluit af met Esc."
+            )
             if STATE.is_initialised:
-                ui.button("Reset", icon="restart_alt", on_click=_reset).props(
-                    "flat dense color=grey-9"
-                ).classes("sp-reset").tooltip("Sluit dit project en ga terug naar de start")
+                ui.button(
+                    "Project sluiten", icon="close", on_click=lambda: confirm_close_project()
+                ).props('flat dense color=grey-9 aria-label="Project sluiten"').classes("sp-reset")
             if hosting.is_hosted():
                 _account_menu()
+
+
+#: Presenteren blijft aan als je naar een andere pagina gaat, tot je het uitzet.
+_PRESENT_SCRIPT = """<script>
+window.spPresent = on => {
+  sessionStorage.setItem('sp-present', on ? '1' : '');
+  document.body.classList.toggle('sp-present', on);
+  if (on) document.documentElement.requestFullscreen?.().catch(() => {});
+  else if (document.fullscreenElement) document.exitFullscreen();
+  setTimeout(() => window.dispatchEvent(new Event('resize')), 60);
+};
+if (sessionStorage.getItem('sp-present')) document.body.classList.add('sp-present');
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) spPresent(false); });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && document.body.classList.contains('sp-present')
+      && !document.querySelector('.q-dialog__inner')) spPresent(false);
+});
+</script>"""
+
+
+def _present_bar() -> None:
+    """Kleine balk tijdens het presenteren: andere pagina kiezen of stoppen."""
+    with ui.element("nav").classes("sp-present-bar").props('aria-label="Presentatie"'):
+        for route, label in (
+            ("/", "Start"),
+            ("/output", "Resultaten"),
+            ("/benchmark", "Benchmark"),
+            ("/spel", "Versla het model"),
+            ("/methodologie", "Zo werkt het"),
+        ):
+            if STATE.is_initialised or not _requires_project(route):
+                ui.button(label, on_click=lambda r=route: _navigate(r)).props(
+                    "flat dense color=dark"
+                )
+        ui.button(
+            "Stoppen", icon="close", on_click=lambda: ui.run_javascript("spPresent(false)")
+        ).props("unelevated dense")
+
+
+#: Uitkomst van een run → icoon en tekst in de balk.
+_RUN_RESULT = {
+    "success": ("check_circle", "is klaar"),
+    "failed": ("error", "is niet gelukt"),
+    "stopped": ("stop_circle", "is gestopt"),
+}
+
+
+def _run_bar(active: str) -> None:
+    """Balk met de lopende run, zodat je hem overal kunt volgen en stoppen.
+
+    De pagina die de voortgang zelf al toont, laat de balk weg.
+
+    Args:
+        active: Route van de huidige pagina.
+    """
+    owner = active_run.owner_key()
+    client_id = ui.context.client.id
+    finished = active_run.get(owner)
+    if finished is not None and not finished.busy and active in ("/output", "/run"):
+        finished.dismissed = True  # de uitkomst staat op deze pagina
+
+    with ui.row().classes("sp-runbar items-center no-wrap gap-3").props("role=status") as bar:
+        spinner = ui.spinner(size="22px")
+        icon = ui.icon("check_circle").classes("text-xl")
+        with ui.column().classes("gap-0 grow min-w-0"):
+            title = ui.label("").classes("text-sm font-semibold")
+            detail = ui.label("").classes("text-xs").style(f"color:{theme.INK}")
+        stop = ui.button("Stop", icon="stop").props("flat dense color=dark")
+        look = ui.button("Bekijk voortgang").props("unelevated dense")
+        close = ui.button(icon="close").props('flat round dense color=dark aria-label="Sluiten"')
+    bar.set_visibility(False)
+
+    def _run() -> active_run.ActiveRun | None:
+        return active_run.get(owner)
+
+    def _stop() -> None:
+        if (run := _run()) is not None:
+            run.stop()
+
+    def _look() -> None:
+        run = _run()
+        if run is None or not run.is_prediction:
+            ui.navigate.to("/benchmark")
+        else:
+            ui.navigate.to("/output" if run.state == "success" else "/run")
+
+    def _close() -> None:
+        if (run := _run()) is not None:
+            run.dismissed = True
+        bar.set_visibility(False)
+
+    stop.on_click(_stop)
+    look.on_click(_look)
+    close.on_click(_close)
+
+    def _tick() -> None:
+        run = _run()
+        if run is None:
+            return
+        run.last_seen = time.time()
+        visible = not run.dismissed and client_id not in run.shown_in
+        bar.set_visibility(visible)
+        if not visible:
+            return
+        what = "Je voorspelling" if run.is_prediction else "Je benchmark"
+        spinner.set_visibility(run.busy)
+        icon.set_visibility(not run.busy)
+        stop.set_visibility(run.busy)
+        close.set_visibility(not run.busy)
+        if run.busy:
+            minutes, seconds = divmod(int(time.time() - run.started), 60)
+            title.set_text(f"{what} loopt")
+            detail.set_text(f"{run.phase_label} · {minutes}:{seconds:02d}")
+            look.set_text("Bekijk voortgang")
+            return
+        name, text = _RUN_RESULT[run.state]
+        icon.set_name(name)
+        title.set_text(f"{what} {text}")
+        # Bij de demo zegt zo'n waarschuwing niets: die data is verzonnen.
+        check = run.state == "success" and not STATE.is_demo
+        problems = overridden_problems(run.lines) if check else []
+        if problems:
+            # Wie de pagina Uitvoeren had verlaten, mist anders deze waarschuwing.
+            icon.set_name("warning_amber")
+            more = f" En nog {len(problems) - 1}." if len(problems) > 1 else ""
+            detail.set_text(f"De controle vond een probleem in je data: {problems[0]}.{more}")
+        else:
+            detail.set_text("")
+        look.set_text("Bekijk resultaten")
+        look.set_visibility(run.state == "success")
+
+    _tick()
+    ui.timer(1.0, _tick)
 
 
 @contextmanager
@@ -330,14 +501,22 @@ def page_shell(active: str, title: str) -> Iterator[None]:
 
     Args:
         active: Route van de actieve pagina.
-        title: Titel in de header.
+        title: Titel in de header en in het browsertabblad.
     """
     style.apply()
+    ui.page_title(f"{title} · Studentprognose")
+    ui.add_body_html(_PRESENT_SCRIPT)
     drawer = _drawer(active)
     _header(title, drawer)
-    _feedback_button()
+    _feedback_button(active)
+    _present_bar()
 
-    with ui.column().classes("sp-page w-full max-w-6xl mx-auto px-6 pt-2 pb-24 gap-4"):
+    with (
+        ui.column()
+        .classes("sp-page w-full mx-auto px-6 pt-2 pb-24 gap-4")
+        .props("role=main")
+    ):
+        _run_bar(active)
         # Keuze over foutmeldingen overnemen in een project zonder keuze (#336).
         from gui.components.consent import sync_active_project
 

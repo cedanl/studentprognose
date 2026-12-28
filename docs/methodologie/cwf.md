@@ -20,7 +20,9 @@ De voorspelling combineert twee schattingen:
 1. **Het ratiosignaal.** De huidige pijplijn maal de *ratiofactor*. Die factor is de verhouding *instroom / pijplijn* in dezelfde week van eerdere jaren, met recente jaren zwaarder gewogen.
 2. **De prior.** Een schatting die alleen naar de gerealiseerde instroom kijkt. Meestal is dat de instroom van vorig jaar; bij een duidelijke trend wordt een deel van die trend doorgetrokken, en bij een uitschieter wordt een gewogen gemiddelde genomen.
 
-Hoeveel gewicht het ratiosignaal krijgt, hangt af van de **vulgraad**: welk deel van zijn uiteindelijke aanmeldpiek een opleiding in eerdere jaren op dit moment al had bereikt. Vroeg in de cyclus is de pijplijn nog klein en leunt de voorspelling op de prior. Laat in de cyclus bepaalt het ratiosignaal de voorspelling. Is de ratiofactor zelf onrustig (grote spreiding tussen jaren, weinig jaren), dan krijgt hij minder gewicht, ook laat in de cyclus.
+Hoeveel gewicht het ratiosignaal krijgt, hangt af van de **vulgraad**: welk deel van zijn uiteindelijke aanmeldpiek een opleiding in eerdere jaren op dit moment al had bereikt. Vroeg in de cyclus is de pijplijn nog klein en leunt de voorspelling op de prior. Laat in de cyclus bepaalt het ratiosignaal de voorspelling. Is de ratiofactor zelf onrustig (grote spreiding tussen jaren, weinig jaren), dan krijgt hij minder gewicht, ook laat in de cyclus. Het gebruikte gewicht staat per prognose in de kolom `cwf_gewicht` van de uitvoer.
+
+Met dat gewicht reken je ook uit wat extra aanmeldingen doen: 10% meer pijplijn verandert de prognose met `cwf_gewicht` × `cwf_ratiofactor` × 10% van de pijplijn. De schuif *Wat als* in de [grafische interface](../gui.md#een-opleiding-bekijken) doet precies dat. Het is een gevoeligheidstest: marge, label en de grens van een numerus fixus veranderen niet mee.
 
 ??? note "De formules"
     Met $P$ de pijplijn (gewogen vooraanmelders + inschrijvingen) in de voorspelweek en $N_j$ de gerealiseerde instroom in jaar $j$:

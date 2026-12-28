@@ -58,7 +58,9 @@ gui/                     # Optionele NiceGUI-webapp (schil rond de CLI)
 ├── hosting.py           # Hostmodus (#350): instellingen, gebruikers, opslag per gebruiker
 ├── auth.py              # Hostmodus: werkruimte per browser (standaard) of inloggen
 ├── run_queue.py         # Hostmodus: wachtrij met maximum aantal runs tegelijk
-├── pages/               # Paginamodules (home, wizard, config, run, output, benchmark)
+├── active_run.py        # Lopende run volgen, ook vanaf een andere pagina
+├── demo.py              # Demo; gehost vooraf uitgerekend en gekopieerd
+├── pages/               # Paginamodules (home, wizard, config, run, output, benchmark, game, A4)
 └── components/          # Herbruikbaar (layout, bestandskiezer, log-streaming)
 
 docs/                    # MkDocs bronbestanden
@@ -86,7 +88,7 @@ uv run studentprognose --help
 # Grafische interface (optioneel, NiceGUI) — draait op http://localhost:8080
 uv run --extra gui python -m gui
 
-# Gehoste GUI end-to-end (twee gebruikers, wachtrij; duurt ±2 min, internet nodig)
+# Gehoste GUI end-to-end (gebruikers, wachtrij, kant-en-klare demo; duurt een paar minuten, internet nodig)
 uv run --extra gui python scripts/test_gui_hosted.py
 
 # Tests

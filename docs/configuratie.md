@@ -84,7 +84,7 @@ Als in het cumulatieve spoor de gesommeerde voorspelling het maximum overschrijd
     Het dtype maakt niet uit: een numerieke sleutel wordt automatisch als getal geïnterpreteerd (`"56604"` en `56604` zijn equivalent). Dat geldt zowel voor de CLI als voor de Python-API (`run_pipeline_from_dataframes`, bijvoorbeeld in een notebook). JSON kent geen inline-commentaar, dus noteer de leesbare naam bij voorkeur in je eigen documentatie of changelog naast de Isatcode.
 
 !!! tip "In de grafische interface kies je de sleutel uit een keuzelijst"
-    Werk je via de [grafische interface](gui.md), dan biedt de tab **Geavanceerd** zowel bij *Numerus fixus → Programmasleutel* als bij *Filteren → Opleidingen* een zoekbare keuzelijst met de Isatcodes uit je data (met de opleidingsnaam erachter waar bekend). Je kunt op Isatcode of naam zoeken; de opgeslagen waarde is altijd de Isatcode. Een code die nog niet in je data zit kun je ook handmatig typen en toevoegen.
+    Werk je via de [grafische interface](gui.md), dan biedt de tab **Geavanceerd** zowel bij *Numerus fixus* als bij *Filteren* een zoekbare keuzelijst met de Isatcodes uit je data (met de opleidingsnaam erachter waar bekend). Je kunt op Isatcode of naam zoeken; de opgeslagen waarde is altijd de Isatcode. Een code die nog niet in je data zit kun je ook handmatig typen en toevoegen.
 
 !!! warning "Sleutelruimtes van de twee sporen overlappen niet (#238)"
     Het cumulatieve spoor keyt op Isatcodes, het individuele spoor op namen. Eén sleutel kan daardoor maar één van beide sporen matchen. Draai je `-d both`, dan grijpt een Isatcode-sleutel wél aan in het cumulatieve spoor maar niet in het individuele — je krijgt hierover een **waarschuwing**. Tot #238 is opgelost is er geen sleutel die beide sporen tegelijk bedient.
@@ -156,8 +156,8 @@ Gebruik dit voor opleidingen met een numerus fixus of een sterk afwijkend aanmel
 
 De waarden in de demo-configuratie zijn Radboud-specifiek. **Vervang of maak deze lijst leeg voor je eigen instelling.**
 
-!!! tip "In de grafische interface bewerk je deze lijst via een kaart"
-    Werk je via de [grafische interface](gui.md), dan biedt de tab **Geavanceerd** een kaart *Ensemble-uitzondering* met dezelfde zoekbare opleiding-keuzelijst als bij *Numerus fixus*. Anders dan bij numerus fixus accepteert deze keuzelijst zowel een Isatcode als een vrij getypte opleidingsnaam, omdat deze sectie historisch op de naam kan keyen.
+!!! note "Niet in de grafische interface"
+    De [grafische interface](gui.md) werkt alleen met het CWF-model en heeft voor deze lijst geen formulier. Je kunt hem daar wel aanpassen op het tabblad **JSON**.
 
 ## `exclude_from_combined` — uitsluiting van combined-modus
 
@@ -175,8 +175,8 @@ Gebruik dit voor opleidingen waarvoor de combined-modus aantoonbaar slechter wer
 
 De waarde in de demo-configuratie is Radboud-specifiek. **Vervang of maak deze lijst leeg voor je eigen instelling.**
 
-!!! tip "In de grafische interface bewerk je deze lijst via een kaart"
-    Werk je via de [grafische interface](gui.md), dan biedt de tab **Geavanceerd** een kaart *Uitgesloten van combined-modus* met dezelfde zoekbare opleiding-keuzelijst (Isatcode of vrij getypte naam).
+!!! note "Niet in de grafische interface"
+    De [grafische interface](gui.md) werkt alleen met het CWF-model en heeft voor deze lijst geen formulier. Je kunt hem daar wel aanpassen op het tabblad **JSON**.
 
 ## `error_reporting` — foutmeldingen delen
 
@@ -202,6 +202,6 @@ Je hoeft dit bestand niet met de hand aan te passen: `studentprognose --foutmeld
 
 Alle secties met **Zelden** of **Nee** in de tabel hierboven — paden, kolomnamen, modelparameters, validatiedrempels, ensemble-gewichten — staan op de aparte pagina **[Configuratie — referentie](configuratie-referentie.md)**. Je hebt ze voor een gewone run niet nodig.
 
-!!! tip "`validation.telbestand` en de JSON-tab zijn ook via de grafische interface bewerkbaar"
-    In de [grafische interface](gui.md) biedt de tab **Geavanceerd** een kaart *Validatie — telbestand* voor het scheidingsteken, de programmakolom, de toegestane herkomstcodes en de verplichte kolommen van `validation.telbestand` (zie [Configuratie — referentie](configuratie-referentie.md#validation-validatiedrempels-overschrijven)). Secties zonder eigen formulierkaart — zoals `model_features`, `columns` of `cumulative_input` — bewerk je rechtstreeks in het tabblad **JSON**; die is schrijfbaar en valideert vóór het opslaan.
+!!! tip "In de grafische interface"
+    De [grafische interface](gui.md) heeft op het tabblad **Geavanceerd** het onderdeel *Controle van je telbestanden* voor het scheidingsteken, de programmakolom, de toegestane herkomstcodes en de verplichte kolommen van `validation.telbestand` (zie [Configuratie — referentie](configuratie-referentie.md#validation-validatiedrempels-overschrijven)). Onderdelen zonder formulier, zoals `model_features`, `columns` of `cumulative_input`, bewerk je op het tabblad **JSON**. De interface controleert de inhoud vóór het bewaren.
 

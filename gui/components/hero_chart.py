@@ -134,7 +134,7 @@ def _html() -> str:
       <path class="cone" d="{cone}" fill="{theme.NPULS_BLUE}" fill-opacity=".16"/>
       <path class="line" pathLength="1" d="M{line[0][0]} {line[0][1]} {_curve(line)}"
         fill="none" stroke="{theme.NPULS_BLUE}" stroke-width="4" stroke-linecap="round"/>
-      <circle cx="{line[-1][0]}" cy="{line[-1][1]}" r="8" fill="{theme.HIGHLIGHT}" stroke="#fff" stroke-width="3"/>
+      <circle cx="{line[-1][0]}" cy="{line[-1][1]}" r="8" fill="{theme.ACTUAL}" stroke="#fff" stroke-width="3"/>
       <g class="mark" style="transform: translateX({xs[START]}px)">
         <rect class="bar" x="-3" width="6" rx="3" y="{_y(value + half)}"
           height="{_y(value - half) - _y(value + half):.1f}" fill="{theme.NPULS_BLUE}" fill-opacity=".45"/>
@@ -174,7 +174,7 @@ def _script() -> str:
     q('.bar').setAttribute('y', s.top);
     q('.bar').setAttribute('height', s.bottom - s.top);
     q('.dot').setAttribute('cy', s.y);
-    q('.dot').setAttribute('fill', s.end ? '{theme.HIGHLIGHT}' : '{theme.NPULS_BLUE}');
+    q('.dot').setAttribute('fill', s.end ? '{theme.ACTUAL}' : '{theme.NPULS_BLUE}');
     box.querySelectorAll('text').forEach(t => t.classList.toggle('is-on', +t.dataset.i === i));
   }};
   let last = {START}, pointer = false;

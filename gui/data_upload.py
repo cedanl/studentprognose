@@ -431,6 +431,19 @@ def save_project_col_map(project_dir: str, key: str, mapping: dict[str, str]) ->
         pass
 
 
+def write_file(path: str, content: bytes) -> None:
+    """Schrijf een bestand in één keer: helemaal of helemaal niet.
+
+    Een bestaand bestand wordt vervangen en niet overschreven. In de demo delen
+    projecten hun ruwe bestanden met een harde link; overschrijven zou ook de
+    demo van anderen wijzigen.
+    """
+    partial = f"{path}.deel"
+    with open(partial, "wb") as f:
+        f.write(content)
+    os.replace(partial, path)
+
+
 def save_and_validate_telbestand(
     project_dir: str, filename: str, content: bytes
 ) -> FileCheckResult:
@@ -439,21 +452,9 @@ def save_and_validate_telbestand(
     os.makedirs(dest_dir, exist_ok=True)
     filename = safe_telbestand_name(filename)
     filepath = os.path.join(dest_dir, filename)
-    with open(filepath, "wb") as f:
-        f.write(content)
+    write_file(filepath, content)
     column_map = load_project_col_map(project_dir, "telbestand")
     return _check_telbestand(filepath, filename, column_map)
-
-
-def save_and_validate_individueel(
-    project_dir: str, _original_filename: str, content: bytes
-) -> FileCheckResult:
-    """Sla individuele aanmelddata op (vaste naam) en valideer het."""
-    dest = os.path.join(project_dir, "data", "input_raw", "individuele_aanmelddata.csv")
-    os.makedirs(os.path.dirname(dest), exist_ok=True)
-    with open(dest, "wb") as f:
-        f.write(content)
-    return _check_individueel(dest)
 
 
 def save_and_validate_oktober(
@@ -462,8 +463,7 @@ def save_and_validate_oktober(
     """Sla het oktober-bestand op (vaste naam) en valideer het."""
     dest = os.path.join(project_dir, "data", "input_raw", "oktober_bestand.xlsx")
     os.makedirs(os.path.dirname(dest), exist_ok=True)
-    with open(dest, "wb") as f:
-        f.write(content)
+    write_file(dest, content)
     column_map = load_project_col_map(project_dir, "oktober")
     return _check_oktober(dest, column_map)
 
@@ -494,13 +494,6 @@ def delete_telbestand(project_dir: str, filename: str) -> None:
         os.remove(path)
 
 
-def delete_individueel(project_dir: str, _filename: str) -> None:
-    """Verwijder het individuele aanmeldbestand van schijf."""
-    path = os.path.join(project_dir, "data", "input_raw", "individuele_aanmelddata.csv")
-    if os.path.isfile(path):
-        os.remove(path)
-
-
 def delete_oktober(project_dir: str, _filename: str) -> None:
     """Verwijder het oktober-bestand van schijf."""
     path = os.path.join(project_dir, "data", "input_raw", "oktober_bestand.xlsx")
@@ -513,9 +506,9 @@ def scan_existing_files(project_dir: str) -> dict:
 
     Returns:
         Dict met sleutels ``"telbestanden"`` (dict filename → result),
-        ``"individueel"`` (result of None), ``"oktober"`` (result of None).
+        en ``"oktober"`` (result of None).
     """
-    out: dict = {"telbestanden": {}, "individueel": None, "oktober": None}
+    out: dict = {"telbestanden": {}, "oktober": None}
 
     tel_col_map = load_project_col_map(project_dir, "telbestand")
     okt_col_map = load_project_col_map(project_dir, "oktober")
@@ -528,10 +521,6 @@ def scan_existing_files(project_dir: str) -> dict:
                 out["telbestanden"][fname] = _check_telbestand(
                     os.path.join(tel_dir, fname), fname, tel_col_map
                 )
-
-    ind = os.path.join(project_dir, "data", "input_raw", "individuele_aanmelddata.csv")
-    if os.path.isfile(ind):
-        out["individueel"] = _check_individueel(ind)
 
     okt = os.path.join(project_dir, "data", "input_raw", "oktober_bestand.xlsx")
     if os.path.isfile(okt):
@@ -657,44 +646,6 @@ def _check_telbestand(
         warnings=warn,
         row_count=len(df),
         actual_columns=actual_columns,
-    )
-
-
-def _check_individueel(filepath: str) -> FileCheckResult:
-    hard: list[str] = []
-    soft: list[str] = []
-    warn: list[str] = []
-    filename = "individuele_aanmelddata.csv"
-
-    try:
-        df = pd.read_csv(filepath, sep=";", low_memory=False)
-    except (OSError, ValueError, UnicodeDecodeError, pd.errors.ParserError) as exc:
-        hard.append(
-            f"Bestand kan niet worden gelezen: {exc}. "
-            "Controleer of het een geldige CSV is met puntkomma (;) als scheidingsteken."
-        )
-        return FileCheckResult(filename=filename, status=FileStatus.ERRORS, hard_errors=hard)
-
-    critical = _CFG["individueel"]["critical_columns"]
-    missing = [c for c in critical if c not in df.columns]
-    if missing:
-        hard.append(
-            f"Vereiste kolommen ontbreken: {', '.join(missing)}. "
-            "Pas de kolomnamen aan via 'columns.individual' in configuration.json "
-            "als jouw instelling andere namen gebruikt."
-        )
-        return FileCheckResult(filename=filename, status=FileStatus.ERRORS, hard_errors=hard)
-
-    for col in critical:
-        _append_nan_messages(df, col, filename, warn, soft)
-
-    return FileCheckResult(
-        filename=filename,
-        status=_to_status(hard, soft, warn),
-        hard_errors=hard,
-        soft_errors=soft,
-        warnings=warn,
-        row_count=len(df),
     )
 
 

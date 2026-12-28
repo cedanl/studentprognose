@@ -443,6 +443,7 @@ class TestCWFOutput:
             "cwf_bovengrens": [105.0],
             "cwf_betrouwbaarheid": ["Oranje"],
             "cwf_vulgraad": [0.6],
+            "cwf_gewicht": [0.4],
             "cwf_ratiofactor": [0.5],
         })
 
@@ -451,6 +452,7 @@ class TestCWFOutput:
         pp.prepare_data_for_output_prelim(self._cwf_data(), 2024, 10)
         assert "Prognose_cwf" in pp.data.columns
         assert "cwf_betrouwbaarheid" in pp.data.columns
+        assert "cwf_gewicht" in pp.data.columns
         assert "SARIMA_cumulative" not in pp.data.columns
 
     def test_error_columns_for_cwf(self, tmp_path):

@@ -52,6 +52,7 @@ CWF_UPPER_COL = "cwf_bovengrens"
 CWF_RELIABILITY_COL = "cwf_betrouwbaarheid"
 CWF_FILL_RATE_COL = "cwf_vulgraad"
 CWF_RATIO_COL = "cwf_ratiofactor"
+CWF_WEIGHT_COL = "cwf_gewicht"
 CWF_OUTPUT_COLUMNS = [
     CWF_PREDICTION_COL,
     CWF_LOWER_COL,
@@ -59,6 +60,7 @@ CWF_OUTPUT_COLUMNS = [
     CWF_RELIABILITY_COL,
     CWF_FILL_RATE_COL,
     CWF_RATIO_COL,
+    CWF_WEIGHT_COL,
 ]
 
 KEY_COLS = ["Croho groepeernaam", "Examentype", "Herkomst"]
@@ -266,6 +268,7 @@ def predict_combo(
             CWF_RELIABILITY_COL: LABEL_RED,
             CWF_FILL_RATE_COL: combo.fill_rate,
             CWF_RATIO_COL: np.nan,
+            CWF_WEIGHT_COL: np.nan,
         }
 
     output = model.predict(
@@ -346,6 +349,7 @@ def predict_combo(
         CWF_RELIABILITY_COL: label,
         CWF_FILL_RATE_COL: combo.fill_rate,
         CWF_RATIO_COL: output["ratio_factor"],
+        CWF_WEIGHT_COL: round(output["signal_weight"], 3),
     }
 
 

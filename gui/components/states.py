@@ -1,7 +1,7 @@
 """Herbruikbare UX-state-componenten.
 
-Elke pagina gebruikt deze primitieven zodat de vijf states (leeg, klaar, bezig,
-geslaagd, gefaald) er overal hetzelfde uitzien. Zie ``gui/DESIGN.md`` voor de
+Elke pagina gebruikt deze bouwstenen, zodat een lege pagina, een fout en een
+melding er overal hetzelfde uitzien. Zie ``gui/DESIGN.md`` voor de
 achterliggende stijlgids.
 """
 
@@ -12,29 +12,6 @@ from collections.abc import Callable
 from nicegui import ui
 
 from gui import theme
-
-#: Status → (label, Quasar-kleur, icoon). Eén definitie voor alle statusbadges.
-_STATUS = {
-    "idle": ("Nog niet gestart", "grey", "radio_button_unchecked"),
-    "ready": ("Klaar om te starten", "positive", "check_circle"),
-    "running": ("Bezig…", "info", "hourglass_top"),
-    "success": ("Geslaagd", "positive", "task_alt"),
-    "failed": ("Mislukt", "negative", "error"),
-}
-
-
-def status_badge(state: str) -> ui.badge:
-    """Render een gekleurde statusbadge voor één van de vijf states.
-
-    Args:
-        state: ``idle`` | ``ready`` | ``running`` | ``success`` | ``failed``.
-    """
-    label, color, icon = _STATUS.get(state, _STATUS["idle"])
-    with ui.badge(color=color).classes("px-2 py-1") as badge:
-        with ui.row().classes("items-center gap-1 no-wrap"):
-            ui.icon(icon).classes("text-xs")
-            ui.label(label).classes("text-xs")
-    return badge
 
 
 def empty_state(
@@ -51,9 +28,13 @@ def empty_state(
     altijd een volgende stap ziet in plaats van een leeg scherm.
     """
     with ui.column().classes("w-full items-center text-center gap-3 py-12"):
-        ui.icon(icon).classes("text-6xl opacity-40")
-        ui.label(title).classes("text-xl font-medium")
-        ui.label(message).classes("text-sm opacity-70 max-w-md")
+        with ui.element("div").classes("sp-tile").style(
+            f"width:72px; height:72px; border-radius:22px; font-size:34px;"
+            f"background:{theme.NPULS_YELLOW}; color:{theme.PRIMARY}"
+        ):
+            ui.icon(icon)
+        ui.label(title).classes("text-xl font-semibold").props("role=heading aria-level=2")
+        ui.label(message).classes("text-sm max-w-md").style(f"color:{theme.MUTED}")
         if action_label and on_action is not None:
             ui.button(action_label, on_click=on_action).props("unelevated")
 
@@ -69,14 +50,15 @@ def error_banner(message: str, hint: str | None = None) -> None:
     with (
         ui.card()
         .classes("w-full")
-        .style(f"border:0; background: #FBE9E7")
+        .props("role=alert")
+        .style(f"border:0; background: {theme.TINT_ORANGE}")
     ):
         with ui.row().classes("items-start gap-2 no-wrap"):
             ui.icon("error").style(f"color: {theme.NEGATIVE}").classes("text-xl mt-1")
             with ui.column().classes("gap-1"):
                 ui.label(message).classes("font-medium")
                 if hint:
-                    ui.label(hint).classes("text-sm opacity-80")
+                    ui.label(hint).classes("text-sm")
 
 
 def warning_banner(message: str, details: list[str] | None = None) -> None:
@@ -92,11 +74,11 @@ def warning_banner(message: str, details: list[str] | None = None) -> None:
         .style(f"border:0; background: {theme.TINT_YELLOW}"),
         ui.row().classes("items-start gap-2 no-wrap"),
     ):
-        ui.icon("warning").style(f"color: {theme.WARNING}").classes("text-xl mt-1")
+        ui.icon("warning").style(f"color: {theme.INK}").classes("text-xl mt-1")
         with ui.column().classes("gap-1"):
             ui.label(message).classes("font-medium")
             for detail in details or []:
-                ui.label(f"• {detail}").classes("text-sm opacity-80")
+                ui.label(f"• {detail}").classes("text-sm")
 
 
 def info_banner(message: str) -> None:
@@ -111,9 +93,17 @@ def info_banner(message: str) -> None:
             ui.label(message).classes("text-sm")
 
 
-def section_title(text: str, subtitle: str | None = None) -> None:
-    """Render een consistente sectiekop."""
+def section_title(text: str, subtitle: str | None = None, *, level: int = 1) -> None:
+    """Render een kop met toelichting.
+
+    Args:
+        text: De kop.
+        subtitle: Eén zin eronder.
+        level: Kopniveau voor schermlezers; 1 voor de paginatitel.
+    """
     with ui.column().classes("gap-1 mt-2"):
-        ui.label(text).classes("text-2xl font-bold").style("letter-spacing:-.02em")
+        ui.label(text).classes("text-2xl font-bold").style("letter-spacing:-.02em").props(
+            f"role=heading aria-level={level}"
+        )
         if subtitle:
             ui.label(subtitle).classes("text-sm").style(f"color:{theme.MUTED}")

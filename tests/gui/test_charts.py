@@ -21,7 +21,7 @@ def test_programmes_margin_runs_from_lower_to_upper_in_label_color():
     base, margin, actual, forecast = charts.programmes([_row()], 200)["series"]
     assert base["data"] == [80.0]
     assert margin["data"][0]["value"] == 50.0
-    assert margin["data"][0]["itemStyle"]["color"] == theme.WARNING
+    assert margin["data"][0]["itemStyle"]["color"] == theme.LABEL_COLORS["Oranje"]
     assert actual["data"][0]["value"] == [90.0, 0]
     assert forecast["data"][0]["value"] == [100.0, 0]
 
@@ -66,4 +66,4 @@ def test_applicants_aligns_years_on_the_same_weeks():
 def test_options_are_json_serialisable():
     json.dumps(charts.programmes([_row()]), allow_nan=False)
     json.dumps(charts.season([1], [_row()], 0), allow_nan=False)
-    json.dumps(charts.model_errors(["CWF", "Ratio"], [3.2, 5.1]), allow_nan=False)
+    json.dumps(charts.evidence([6, 10], [0.2, 0.1], [0.3, 0.3]), allow_nan=False)

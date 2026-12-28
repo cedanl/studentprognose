@@ -8,13 +8,14 @@ via :func:`gui.errors.humanize_error`.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import os
 import signal
 from collections.abc import Callable
 
 from nicegui import ui
 
-from gui import hosting, theme
+from gui import active_run, hosting, theme
 from gui.errors import humanize_error
 from gui.process import locate_cli
 from gui.run_queue import UserBusyError, get_queue
@@ -25,12 +26,12 @@ _KILL_GRACE_S = 10
 
 #: Status → (label, kleur, icoon).
 _STATUS = {
-    "idle": ("Nog niet gestart", theme.DARK, "radio_button_unchecked"),
-    "waiting": ("In de wachtrij…", theme.WARNING, "schedule"),
+    "idle": ("Nog niet gestart", theme.SUBTLE, "radio_button_unchecked"),
+    "waiting": ("In de wachtrij…", theme.INK, "schedule"),
     "running": ("Bezig…", theme.INFO, "hourglass_top"),
     "success": ("Geslaagd", theme.POSITIVE, "task_alt"),
     "failed": ("Mislukt", theme.NEGATIVE, "error"),
-    "stopped": ("Gestopt", theme.WARNING, "stop_circle"),
+    "stopped": ("Gestopt", theme.INK, "stop_circle"),
 }
 
 
@@ -63,6 +64,7 @@ class ProcessPanel:
         self._log: ui.log | None = None
         self._log_box: ui.expansion | None = None
         self._all_lines: list[str] = []
+        self._run: active_run.ActiveRun | None = None
         self._build()
 
     def output_text(self) -> str:
@@ -78,7 +80,7 @@ class ProcessPanel:
                         self._label = ui.label("Nog niet gestart").classes("text-sm")
                     self._stop_btn = ui.button(
                         "Stop", icon="stop", on_click=self.stop
-                    ).props("flat color=negative")
+                    ).props("flat color=dark")
                     self._stop_btn.set_visibility(False)
             if self._show_log:
                 # Ingeklapt en pas zichtbaar tijdens een run: de voortgang staat
@@ -94,13 +96,17 @@ class ProcessPanel:
             self._error_slot = ui.column().classes("w-full")
 
     def _set_status(self, state: str) -> None:
+        if self._run is not None:
+            if state in ("waiting", "running"):
+                self._run.state = state
+            else:
+                self._run.finish(state)
         if not self._show_status:
             return
         label, color, icon = _STATUS[state]
         self._label.set_text(label)
         self._icon.props(f"name={icon}")
         self._icon.style(f"color: {color}")
-        self._label.style(f"color: {color}")
         self._stop_btn.set_visibility(state in ("running", "waiting"))
 
     @property
@@ -117,8 +123,43 @@ class ProcessPanel:
         if self._process is not None and self._process.returncode is None:
             self._stopped = True
             self._terminate()
-            if self._log is not None:
-                self._log.push("— gestopt door gebruiker —")
+            self._push("— gestopt door gebruiker —")
+
+    def _push(self, line: str) -> None:
+        """Zet een regel in de log, als de pagina met die log nog bestaat."""
+        if self._log is not None and not self._log.is_deleted:
+            with contextlib.suppress(RuntimeError):
+                self._log.push(line)
+
+    def follow(self, run: active_run.ActiveRun) -> None:
+        """Toon een run die op een andere pagina is gestart, en volg hem live.
+
+        Args:
+            run: De lopende run; de uitvoer tot nu toe verschijnt meteen.
+        """
+        self._error_slot.clear()
+        if self._log is not None:
+            self._log_box.set_visibility(True)
+        done = {"n": 0}
+
+        def _tick() -> None:
+            for line in run.lines[done["n"] :]:
+                self._push(line)
+            done["n"] = len(run.lines)
+            self._set_status(run.state)
+            if self._show_status and run.state == "waiting":
+                self._label.set_text(run.phase_label)
+            if not run.busy:
+                timer.cancel()
+                self._all_lines = list(run.lines)
+                if run.state == "success":
+                    self._render_overridden_problems()
+                elif run.state == "failed":
+                    self._render_error("\n".join(run.lines[-40:]))
+
+        if self._show_status:
+            self._stop_btn.on("click", run.stop)
+        timer = ui.timer(0.5, _tick)
 
     def _terminate(self) -> None:
         """Vraag het proces te stoppen; breek het af als dat niet snel gebeurt."""
@@ -169,6 +210,15 @@ class ProcessPanel:
             geweigerde run of afgebroken wachten).
         """
         self._error_slot.clear()
+        self._run = None
+        is_init = bool(args) and args[0] == "init"
+        if not is_init and active_run.busy(active_run.owner_key()) is not None:
+            self._set_status("failed")
+            self._render_error_banner(
+                "Er draait al een voorspelling of benchmark van je.",
+                "Wacht tot die klaar is of stop hem eerst, met de balk bovenaan de pagina.",
+            )
+            return -1
         if self._log is not None:
             self._log.clear()
             self._log_box.set_visibility(True)
@@ -193,7 +243,7 @@ class ProcessPanel:
                 self._render_error_banner(*refusal)
                 return -1
             # Alleen echte runs gaan door de wachtrij; ``init`` is licht.
-            if not args or args[0] != "init":
+            if not is_init:
                 from gui.auth import current_user
 
                 owner = current_user()
@@ -204,8 +254,10 @@ class ProcessPanel:
                         "Herlaad de pagina en log opnieuw in.",
                     )
                     return -1
-                if not await self._wait_for_turn(owner, on_queue):
-                    return -1
+        if not is_init:
+            self._register(args, cwd)
+        if owner is not None and not await self._wait_for_turn(owner, on_queue):
+            return -1
 
         try:
             if owner is not None:
@@ -229,8 +281,23 @@ class ProcessPanel:
             )
             return await self._run_process(exe, args, cwd, on_success, on_line)
         finally:
+            if self._run is not None and self._run.busy:
+                self._run.finish("failed")  # onverwacht afgebroken
             if owner is not None:
                 get_queue().release(owner)
+
+    def _register(self, args: list[str], cwd: str) -> None:
+        """Maak deze run bekend, zodat elke pagina hem kan tonen en stoppen."""
+        self._run = active_run.register(
+            active_run.ActiveRun(
+                owner=active_run.owner_key(),
+                project_dir=cwd,
+                stop=self.stop,
+                is_prediction=not args or args[0].startswith("-"),
+            )
+        )
+        with contextlib.suppress(RuntimeError):  # geen pagina-context (bijv. in tests)
+            self._run.shown_in.add(ui.context.client.id)
 
     async def _wait_for_turn(
         self, owner: str, on_queue: Callable[[int], None] | None
@@ -244,24 +311,19 @@ class ProcessPanel:
         queue = get_queue()
 
         def _position(n: int) -> None:
-            text = f"In de wachtrij: plek {n}. De run start vanzelf zodra er plek is."
+            if self._run is not None:
+                self._run.position = n
             if self._show_status:
-                self._label.set_text(f"In de wachtrij — plek {n}")
-            if self._log is not None:
-                self._log.push(text)
+                self._label.set_text(f"In de wachtrij, plek {n}")
+            self._push(f"In de wachtrij: plek {n}. De run start vanzelf zodra er plek is.")
             if on_queue is not None:
                 on_queue(n)
 
         self._cancel_wait = cancel = asyncio.Event()
-        # Sluit de gebruiker de pagina terwijl de run wacht, dan verlaat de run
-        # de rij: anders draait hij later zonder dat iemand de uitkomst ziet,
-        # en wachten anderen daar onnodig op.
-        try:
-            client = ui.context.client
-        except RuntimeError:  # geen pagina-context (bijv. in tests)
-            client = None
-        if client is not None and hasattr(client, "on_delete"):
-            client.on_delete(cancel.set)
+        # Heeft de gebruiker geen enkele pagina meer open, dan verlaat de run de rij:
+        # anders draait hij later zonder dat iemand de uitkomst ziet, en wachten
+        # anderen daar onnodig op. Naar een andere pagina gaan mag wel.
+        watcher = asyncio.create_task(_cancel_when_absent(self._run, cancel))
         try:
             full = queue.max_concurrent is not None and (
                 queue.waiting_count > 0 or queue.running_count >= queue.max_concurrent
@@ -277,11 +339,12 @@ class ProcessPanel:
             return False
         finally:
             self._cancel_wait = None
+            watcher.cancel()
         if not acquired:
             from gui.components.states import info_banner
 
             self._set_status("stopped")
-            with self._error_slot:
+            with contextlib.suppress(RuntimeError), self._error_slot:
                 info_banner("Je hebt het wachten gestopt. Er is geen run gestart.")
             return False
         self._set_status("running")
@@ -359,7 +422,7 @@ class ProcessPanel:
             from gui.components.states import info_banner
 
             self._set_status("stopped")
-            with self._error_slot:
+            with contextlib.suppress(RuntimeError), self._error_slot:
                 info_banner(
                     "Run gestopt. Er is geen nieuwe prognose gemaakt; de "
                     "resultaten van je vorige geslaagde run zijn ongewijzigd."
@@ -379,12 +442,14 @@ class ProcessPanel:
         tail: list[str] = []
         async for raw in process.stdout:
             line = raw.decode("utf-8", errors="replace").rstrip("\n")
-            if self._log is not None:
-                self._log.push(line)
+            self._push(line)
+            if self._run is not None:
+                self._run.add_line(line)
             self._all_lines.append(line)
             tail.append(line)
             if on_line is not None:
-                on_line(line)
+                with contextlib.suppress(RuntimeError):  # pagina intussen verlaten
+                    on_line(line)
             if len(tail) > 40:
                 tail.pop(0)
         return tail
@@ -401,7 +466,7 @@ class ProcessPanel:
         problems = overridden_problems(self._all_lines)
         if not problems:
             return
-        with self._error_slot:
+        with contextlib.suppress(RuntimeError), self._error_slot:
             warning_banner(
                 "De run is geslaagd, maar de validatie vond problemen die de "
                 "prognose onbetrouwbaar kunnen maken. Vanaf de opdrachtregel "
@@ -421,8 +486,16 @@ class ProcessPanel:
     def _render_error_banner(self, message: str, hint: str | None) -> None:
         from gui.components.states import error_banner
 
-        with self._error_slot:
+        with contextlib.suppress(RuntimeError), self._error_slot:
             error_banner(message, hint)
+
+
+async def _cancel_when_absent(run: active_run.ActiveRun | None, cancel: asyncio.Event) -> None:
+    """Breek het wachten af zodra de gebruiker geen pagina meer open heeft."""
+    while run is not None and not run.absent:
+        await asyncio.sleep(5)
+    if run is not None:
+        cancel.set()
 
 
 def _signal_process(process: asyncio.subprocess.Process, force: bool) -> None:

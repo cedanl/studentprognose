@@ -4,7 +4,7 @@ Elke functie geeft een optiesdict voor ``ui.echart``. Het aantal reeksen en de
 volgorde van de rijen blijven gelijk als alleen de week verandert: dan laat ECharts
 de balken en punten naar hun nieuwe plek bewegen in plaats van opnieuw te tekenen.
 
-Kleuren: blauw = prognose, oranje = werkelijke instroom, groen/oranje/rood tint =
+Kleuren: blauw = prognose, zwart = werkelijke instroom, groen/oranje/rood tint =
 betrouwbaarheidslabel. Prognose en werkelijk verschillen ook in vorm.
 """
 
@@ -12,12 +12,6 @@ from __future__ import annotations
 
 from gui import theme
 from gui.applicant_curve import ApplicantCurve
-
-LABEL_COLORS = {
-    "Groen": theme.POSITIVE,
-    "Oranje": theme.WARNING,
-    "Rood": theme.NEGATIVE,
-}
 
 #: Duur (ms) van de overgang naar een andere week.
 TRANSITION_MS = 900
@@ -71,7 +65,7 @@ def _category_axis(data: list, **extra) -> dict:
         "type": "category",
         "data": data,
         "axisLabel": _text(),
-        "axisLine": {"lineStyle": {"color": "#c9c9d1"}},
+        "axisLine": {"lineStyle": {"color": theme.LINE}},
         "axisTick": {"show": False},
         **extra,
     }
@@ -108,7 +102,9 @@ def programmes(rows: list[dict], x_max: float | None = None) -> dict:
                 "value": high - low if known else 0,
                 "row": info(row),
                 "itemStyle": {
-                    "color": LABEL_COLORS.get(row.get("betrouwbaarheid"), "#9a9aa2")
+                    "color": theme.LABEL_COLORS.get(
+                        row.get("betrouwbaarheid"), theme.SUBTLE
+                    )
                 },
             }
         )
@@ -182,7 +178,7 @@ def programmes(rows: list[dict], x_max: float | None = None) -> dict:
                 "symbolSize": 15,
                 "z": 4,
                 "itemStyle": {
-                    "color": theme.HIGHLIGHT, "borderColor": "#fff", "borderWidth": 2, "opacity": 1,
+                    "color": theme.ACTUAL, "borderColor": "#fff", "borderWidth": 2, "opacity": 1,
                 },
                 "data": [
                     point(r, i, "werkelijk")
@@ -280,7 +276,7 @@ def season(
                 **line,
                 "name": "Werkelijk",
                 "data": [actual] * len(weeks),
-                "lineStyle": {"color": theme.HIGHLIGHT, "width": 2, "type": "dashed"},
+                "lineStyle": {"color": theme.ACTUAL, "width": 2, "type": "dashed"},
                 "endLabel": {"show": False},
                 "markPoint": {
                     "silent": True,
@@ -330,7 +326,7 @@ def season(
 
 def applicants(curve: ApplicantCurve, year: int, week: int) -> dict:
     """Aanmeldverloop: het prognosejaar in blauw, eerdere jaren in grijs."""
-    greys = ["#8a8a92", "#b0b0b8", "#d0d0d6"]
+    greys = [theme.HISTORY_LAST, theme.SUBTLE, theme.HISTORY]
     ticks = {p[0]: p[1] for points in curve.years.values() for p in points}
     positions = sorted({*ticks, curve.week_position})
     ticks.setdefault(curve.week_position, week)
@@ -377,34 +373,48 @@ def applicants(curve: ApplicantCurve, year: int, week: int) -> dict:
     }
 
 
-def model_errors(names: list[str], values: list[float]) -> dict:
-    """Gemiddelde fout per model; het beste model springt eruit."""
-    best = min(values)
+def evidence(weeks: list[int], model: list[float], naive: list[float]) -> dict:
+    """Fout van het model per week, naast de fout van *evenveel als vorig jaar*.
+
+    Args:
+        weeks: Voorspelweken in academische volgorde.
+        model: Fout van het model per week, als fractie.
+        naive: Fout als je elke opleiding gelijkhoudt aan vorig jaar, als fractie.
+    """
+    percent = [[round(v * 100, 1) for v in values] for values in (model, naive)]
+    known = [v for values in percent for v in values]
+    _bottom, top = _nice_range(0, max(known)) if known else (0, 1)
+
+    def line(name: str, data: list[float], color: str, dashed: bool) -> dict:
+        return {
+            "name": name,
+            "type": "line",
+            "data": data,
+            "symbol": "circle",
+            "symbolSize": 7,
+            "showSymbol": not dashed or len(data) == 1,
+            "lineStyle": {"color": color, "width": 3, "type": "dashed" if dashed else "solid"},
+            "itemStyle": {"color": color},
+        }
+
     return {
         **_base(),
-        "grid": {"left": 8, "right": 56, "top": 8, "bottom": 8, "containLabel": True},
-        "xAxis": _value_axis(min=0, axisLabel={"show": False}, splitLine={"show": False}),
-        "yAxis": _category_axis(
-            names, inverse=True, axisLabel=_text(13, theme.INK), axisLine={"show": False}
+        "grid": {"left": 8, "right": 20, "top": 16, "bottom": 34, "containLabel": True},
+        "legend": {"bottom": 0, "icon": "roundRect", "itemHeight": 4, "textStyle": _text()},
+        "tooltip": _tooltip(
+            "axis",
+            "return `Week ${params[0].name}` + params.map(p => `<br>${p.marker} "
+            "${p.seriesName} <b>${p.value.toLocaleString('nl-NL')}%</b> ernaast`).join('');",
+        ),
+        "xAxis": _category_axis([str(w) for w in weeks], boundaryGap=False),
+        "yAxis": _value_axis(
+            min=0,
+            max=top,
+            interval=top / 4,
+            axisLabel={**_text(), ":formatter": "v => v.toLocaleString('nl-NL') + '%'"},
         ),
         "series": [
-            {
-                "type": "bar",
-                "barWidth": 18,
-                "data": [
-                    {
-                        "value": round(v, 1),
-                        "itemStyle": {
-                            "color": theme.NPULS_BLUE if v == best else "#c9c9d1",
-                            "borderRadius": [0, 4, 4, 0],
-                        },
-                    }
-                    for v in values
-                ],
-                "label": {
-                    "show": True, "position": "right", **_text(13, theme.INK),
-                    ":formatter": "p => p.value.toLocaleString('nl-NL')",
-                },
-            }
+            line("Model", percent[0], theme.NPULS_BLUE, False),
+            line("Evenveel als vorig jaar", percent[1], theme.HISTORY_LAST, True),
         ],
     }

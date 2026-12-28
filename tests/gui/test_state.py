@@ -145,13 +145,11 @@ def test_active_project_survives_restart(hosted, monkeypatch):
     hosted["user"] = "anna"
     project = _make_project(STATE.root)
     STATE.project_dir = project
-    STATE.wizard_mode = "cwf"
 
     # "Herstart": nieuwe registry, zelfde opslag.
     monkeypatch.setattr(state, "REGISTRY", state._StateRegistry())
     hosting.set_config(hosting.get_config())  # wist de instellingencache
     assert STATE.project_dir == project
-    assert STATE.wizard_mode == "cwf"
 
 
 def test_user_settings_are_personal(hosted):

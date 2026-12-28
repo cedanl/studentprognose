@@ -102,9 +102,9 @@ studentprognose -y 2024 -w 26 --dashboard
 
 Het dashboard staat in `data/output/visualisations/cwf/dashboard.html`:
 
-![CWF-dashboard met de tegels per betrouwbaarheidslabel, de dekking van het interval en de tabel met prognose en interval per opleiding × herkomst](assets/cwf-dashboard.png)
+![CWF-dashboard met de tegels per betrouwbaarheidslabel, hoe vaak de instroom binnen de marge viel en de tabel met prognose en marge per opleiding en herkomst](assets/cwf-dashboard.png)
 
-*Voorbeelddashboard op de demodata: hoeveel prognoses Groen, Oranje en Rood zijn, hoe vaak de werkelijke instroom binnen het interval viel, en per opleiding × herkomst de prognose met interval. Zie [Output lezen](output-begrijpen.md#cwf-dashboard-cwfdashboardhtml) voor alle onderdelen.*
+*Voorbeelddashboard op de demodata: hoeveel prognoses Groen, Oranje en Rood zijn, hoe vaak de werkelijke instroom binnen de marge viel, en per opleiding en herkomst de prognose met marge. Zie [Output lezen](output-begrijpen.md#cwf-dashboard-cwfdashboardhtml) voor alle onderdelen.*
 
 ## Wat nu?
 

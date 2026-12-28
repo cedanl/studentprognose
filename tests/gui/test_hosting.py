@@ -423,26 +423,35 @@ def test_obtain_demo_data_downloads_once_into_cache(tmp_path, monkeypatch):
     cache = str(tmp_path / "cache" / "demo-data.zip")
     for i in range(3):
         files = demodata.obtain_demo_data(
-            str(tmp_path / f"p{i}"), cache_path=cache, local_zip=""
+            str(tmp_path / f"p{i}"), cache_path=cache, local_zip="", sha256=None
         )
         assert files == ["telbestanden/telbestand_2024_06.csv"]
     assert len(calls) == 1
 
 
-def test_obtain_demo_data_keeps_old_cache_when_refresh_fails(tmp_path, monkeypatch):
+def test_obtain_demo_data_rejects_unexpected_download(tmp_path, monkeypatch):
+    """De demodata ligt vast op een controlesom: iets anders komt niet in de cache."""
+    from gui import demodata
+
+    monkeypatch.setattr(demodata, "download_file", lambda _url, dest, **_: _make_zip(dest))
+    cache = tmp_path / "cache" / "demo-data.zip"
+    with pytest.raises(zipfile.BadZipFile):
+        demodata.obtain_demo_data(
+            str(tmp_path / "p"), cache_path=str(cache), local_zip="", sha256="0" * 64
+        )
+    assert list(cache.parent.iterdir()) == []
+
+
+def test_obtain_demo_data_replaces_damaged_cache(tmp_path, monkeypatch):
     from gui import demodata
 
     cache = tmp_path / "cache" / "demo-data.zip"
     cache.parent.mkdir()
-    _make_zip(cache)
-    old = time.time() - 3 * 86400
-    os.utime(cache, (old, old))
-
-    def failing_download(*_args, **_kwargs):
-        raise OSError("geen internet")
-
-    monkeypatch.setattr(demodata, "download_file", failing_download)
-    files = demodata.obtain_demo_data(str(tmp_path / "p"), cache_path=str(cache), local_zip="")
+    cache.write_bytes(b"half gedownload")
+    monkeypatch.setattr(demodata, "download_file", lambda _url, dest, **_: _make_zip(dest))
+    files = demodata.obtain_demo_data(
+        str(tmp_path / "p"), cache_path=str(cache), local_zip="", sha256=None
+    )
     assert files == ["telbestanden/telbestand_2024_06.csv"]
 
 

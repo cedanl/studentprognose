@@ -39,7 +39,9 @@ WIZARD_FLOW: list[NavItem] = [
 
 #: Losse tools buiten de lineaire flow.
 TOOLS: list[NavItem] = [
-    NavItem("/benchmark", "Benchmark & tune", "science"),
+    NavItem("/benchmark", "Benchmark", "leaderboard"),
+    NavItem("/spel", "Versla het model", "sports_esports"),
+    NavItem("/methodologie", "Zo werkt het", "schema"),
 ]
 
 #: Startpagina (geen stap, altijd bereikbaar).

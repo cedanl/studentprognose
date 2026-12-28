@@ -141,7 +141,7 @@ studentprognose benchmark -d cwf -w 16           # backtest per afgerond college
 ```
 
 - Nodig: telbestanden én het oktoberbestand (de werkelijke instroom van eerdere jaren). Individuele aanmelddata is niet nodig.
-- Output: `data/output/output_first-years_cwf.xlsx` met de kolommen `Prognose_cwf`, `cwf_ondergrens`, `cwf_bovengrens`, `cwf_betrouwbaarheid`, `cwf_vulgraad` en `cwf_ratiofactor`. Zie [Output lezen](output-begrijpen.md#prognose-van-het-cwf-model-standaard).
+- Output: `data/output/output_first-years_cwf.xlsx` met de kolommen `Prognose_cwf`, `cwf_ondergrens`, `cwf_bovengrens`, `cwf_betrouwbaarheid`, `cwf_vulgraad`, `cwf_ratiofactor` en `cwf_gewicht`. Zie [Output lezen](output-begrijpen.md#prognose-van-het-cwf-model-standaard).
 - Het eerste jaar in je data krijgt geen prognose: het model leert van eerdere jaren. De demodata begint in 2020, dus daar voorspel je vanaf 2021. In de eerste jaren zijn alle labels Rood: voor Oranje of Groen zijn minstens drie eerdere jaren nodig.
 - Niet ondersteund: `-sk` (het model backtest zichzelf al zonder look-ahead; gebruik `benchmark -d cwf`) en `tune`.
 

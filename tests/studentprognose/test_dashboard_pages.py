@@ -873,11 +873,33 @@ def test_cwf_payload_has_intervals_labels_and_coverage(studentcount):
     assert [m["key"] for m in payload["performance"]["models"]][0] == "Prognose_cwf"
 
 
+def test_cwf_run_shows_model_label_per_programme_and_origin(studentcount):
+    """Per opleiding telt het label van de herkomst met de meeste verwachte studenten."""
+    data = _cwf_output()
+    data.loc[data["Herkomst"] == "EER", "Prognose_cwf"] = 20
+    args = (_cumulative(), studentcount, 2024, 10, [str(w) for w in range(1, 53)], 38)
+    payload = performance_page.build_payload(data, *args, track="final")
+    assert payload["meta"]["cwfLabels"] is True
+    assert payload["performance"]["current"]["A|Bachelor"]["l"] == "Oranje"  # NL: 64
+    by_origin = payload["performanceByOrigin"]
+    assert by_origin["EER"]["current"]["A|Bachelor"]["l"] == "Rood"
+    assert by_origin["NL"]["current"]["A|Bachelor"]["l"] == "Oranje"
+
+
+def test_other_runs_have_no_cwf_label(output, studentcount):
+    payload = performance_page.build_payload(
+        output, _cumulative(), studentcount, 2024, 10,
+        [str(w) for w in range(1, 53)], 38, track="final",
+    )
+    assert payload["meta"]["cwfLabels"] is False
+    assert all("l" not in row for row in payload["performance"]["current"].values())
+
+
 def test_cwf_page_is_written_with_nav(tmp_path, studentcount):
     b = _builder(tmp_path, _cwf_output(), studentcount, option=DataOption.CWF)
     b.build_and_save()
     page = (tmp_path / "data/output/visualisations/cwf/dashboard.html").read_text("utf-8")
-    assert "Predictie-interval en betrouwbaarheid" in page
+    assert "Prognose, marge en label" in page
     assert "../cumulative/dashboard.html" not in page
     assert "../final/dashboard_cwf.html" in page
 
@@ -885,8 +907,8 @@ def test_cwf_page_is_written_with_nav(tmp_path, studentcount):
 def test_final_overview_of_cwf_run_points_to_cwf_interval(tmp_path, studentcount):
     """Het eindoverzicht van een CWF-run verwijst naar interval en label (#332).
 
-    De verwijzing staat in de gedeelde template en verschijnt in de browser als
-    ``Prognose_cwf`` een van de modellen in de payload is; bewaak beide kanten.
+    De verwijzing staat in de gedeelde template en verschijnt in de browser bij een
+    run met CWF-labels; bewaak beide kanten.
     """
     payload = performance_page.build_payload(
         _cwf_output(), _cumulative(), studentcount, 2024, 10,
@@ -896,7 +918,7 @@ def test_final_overview_of_cwf_run_points_to_cwf_interval(tmp_path, studentcount
 
     _builder(tmp_path, _cwf_output(), studentcount, option=DataOption.CWF).build_and_save()
     page = (tmp_path / "data/output/visualisations/final/dashboard_cwf.html").read_text("utf-8")
-    assert 'm.key === "Prognose_cwf"' in page
+    assert '"cwfLabels": true' in page
     assert 'href="../cwf/dashboard.html"' in page
 
 

@@ -1,8 +1,8 @@
 """Configuratie-editor: drie tabbladen — Basis, Geavanceerd, JSON.
 
-Basis:       de 4 essentiële instellingen voor nieuwe gebruikers.
-Geavanceerd: modelkeuze, ensemble-gewichten, numerus fixus, exclusieregels.
-JSON:        directe bewerking voor experts.
+Basis:       instelling en einde van het academisch jaar.
+Geavanceerd: CWF-model, filter, numerus fixus, uitgesloten jaren en inlezen.
+JSON:        het hele configuratiebestand, voor wie dat gewend is.
 """
 
 from __future__ import annotations
@@ -11,13 +11,15 @@ import asyncio
 import glob
 import json
 import os
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 import pandas as pd
 from nicegui import ui
 
 from gui import config_io, filtering_io, hosting, nav, theme
 from gui.components.layout import page_shell
-from gui.components.states import empty_state, error_banner, section_title
+from gui.components.states import empty_state, error_banner, info_banner, section_title
 from gui.data_upload import scan_data_year_bounds, selectable_exclusion_years
 from gui.state import STATE
 from studentprognose.data.institution_names import (
@@ -72,139 +74,83 @@ def _load_brincodes(project_dir: str) -> list[str]:
 #: CWF-parameters die de editor als losse velden toont: (sleutel, label, min, max,
 #: stap, uitleg). De overige ``cwf_params`` zijn via het JSON-tabblad te wijzigen.
 _CWF_FIELDS: list[tuple[str, str, float, float | None, float, str]] = [
-    ("confidence_level", "Betrouwbaarheid interval", 0.5, 0.99, 0.01,
-     "Nominale dekking van het predictie-interval (0.95 = 95%)."),
-    ("interval_min_half_width", "Minimale halfbreedte (studenten)", 0, 50, 1,
-     "Het interval ligt aan elke kant minstens zoveel studenten van de prognose."),
-    ("pool_shrinkage_k", "Pool-shrinkage k", 0, 20, 0.5,
-     ("Aantal eigen jaren waarbij de eigen ratio en die van vergelijkbare opleidingen "
-      "even zwaar wegen. Hoger = meer lenen van de pool.")),
-    ("mean_alpha", "Recency-alpha ratio", 0, 5, 0.05,
-     "Hoe snel oudere jaren minder meetellen in de ratio (exp(-alpha · jaren terug))."),
-    ("upper_bound_cap_fill_rate", "Vulgraad voor plafond", 0, 1, 0.01,
-     ("Vanaf deze vulgraad ligt de bovengrens nooit boven ongewogen aanmelders + "
-      "inschrijvingen.")),
-    ("reliability_orange_min_fill", "Vulgraad vanaf Oranje", 0, 1, 0.05,
-     "Onder deze vulgraad is het label altijd Rood."),
-    ("reliability_green_min_fill", "Vulgraad vanaf Groen", 0, 1, 0.05,
-     "Groen kan pas vanaf deze vulgraad."),
-    ("reliability_green_max_own_error", "Max. fout voor Groen", 0, 2, 0.01,
-     ("Grootste eigen backtest-fout |log(voorspeld/werkelijk)| waarbij Groen nog kan "
-      "(0.15 ≈ 16%).")),
-    ("reliability_red_min_own_error", "Fout vanaf Rood", 0, 5, 0.05,
-     "Boven deze grootste eigen backtest-fout is het label Rood."),
+    ("confidence_level", "Zekerheid van de marge", 0.5, 0.99, 0.01,
+     "0,95 betekent: in 95 van de 100 gevallen hoort de instroom binnen de marge te vallen."),
+    ("interval_min_half_width", "Kleinste marge (studenten)", 0, 50, 1,
+     "De marge is aan elke kant minstens zo groot."),
+    ("pool_shrinkage_k", "Leunen op vergelijkbare opleidingen", 0, 20, 0.5,
+     "Hoger: een opleiding met weinig eigen jaren leunt meer op vergelijkbare opleidingen."),
+    ("mean_alpha", "Voorkeur voor recente jaren", 0, 5, 0.05,
+     "Hoger: oude jaren tellen sneller minder mee."),
+    ("upper_bound_cap_fill_rate", "Bovengrens beperken vanaf", 0, 1, 0.01,
+     "Is dit deel van de aanmeldingen binnen, dan ligt de bovengrens nooit boven het "
+     "aantal aanmelders."),
+    ("reliability_orange_min_fill", "Label Oranje vanaf", 0, 1, 0.05,
+     "Deel van de aanmeldingen dat binnen moet zijn. Eronder is het label altijd Rood."),
+    ("reliability_green_min_fill", "Label Groen vanaf", 0, 1, 0.05,
+     "Deel van de aanmeldingen dat binnen moet zijn voor Groen."),
+    ("reliability_green_max_own_error", "Grootste fout bij Groen", 0, 2, 0.01,
+     "Grootste fout in eerdere jaren waarbij Groen nog mag. 0,15 is ongeveer 16%."),
+    ("reliability_red_min_own_error", "Label Rood boven een fout van", 0, 5, 0.05,
+     "Zat het model er in een eerder jaar verder naast, dan is het label Rood."),
 ]
 
 HELP = {
-    "cumulative_timeseries": (
-        "Tijdreeksmodel voor stap 1 van het cumulatieve spoor: extrapoleert de "
-        "vooraanmelderscurve tot de laatste academische week. 'sarima' is de "
-        "standaard; ets/theta/auto_arima zijn alternatieven (vergelijk ze via de "
-        "Benchmark-tab)."
-    ),
-    "cumulative_regressor": (
-        "Regressiemodel voor stap 2 van het cumulatieve spoor: vertaalt de "
-        "vooraanmelderscijfers naar het verwachte aantal ingeschreven studenten."
-    ),
-    "individual_classifier": (
-        "Classifier voor het individuele spoor: schat per aanmelding de kans op "
-        "inschrijving. Standaard 'xgboost'."
-    ),
-    "min_training_year": (
-        "Vroegste collegejaar dat als trainingsdata meetelt. Data van vóór dit "
-        "jaar wordt genegeerd. Verlaag dit alleen als je betrouwbare historische "
-        "data hebt die verder teruggaat."
-    ),
-    "final_academic_week": (
-        "De laatste week van het academisch jaar in de Studielink-cyclus. Bepaalt "
-        "de seizoensvolgorde van de voorspelhorizon en de reset-week in "
-        "het cumulatieve spoor. Meestal 38; sommige instellingen gebruiken 36 of 37."
-    ),
-    "ensemble_weights": (
-        "Gewicht van het individuele versus het cumulatieve spoor bij het "
-        "combineren (modus 'beide'), per weeksegment. Elk paar moet optellen tot "
-        "1,0. Wordt genegeerd in de losse sporen."
-    ),
-    "numerus_fixus": (
-        "Opleidingen met een capaciteitslimiet (numerus fixus). Gebruik exact "
-        "dezelfde programmasleutel als in je data; de voorspelling wordt op dit "
-        "maximum afgetopt."
-    ),
-    "institution_filter": (
-        "Beperk de teldata tot je eigen instelling. Je kiest op naam; in de "
-        "configuratie wordt de Brincode opgeslagen. Leeg = alle instellingen."
-    ),
-    "excluded_data_points": (
-        "Sluit bekende probleemjaren (bijv. een uitzonderlijk coronajaar) uit de "
-        "trainingsdata. Het voorspeljaar zelf wordt altijd beschermd en nooit "
-        "uitgesloten."
-    ),
-    "ensemble_override_cumulative": (
-        "Opleidingen waarvoor het ensemble altijd het cumulatieve SARIMA-model "
-        "gebruikt, ongeacht weeknummer of examentype. Gebruik dit voor "
-        "numerus-fixus-opleidingen of sterk afwijkende aanmeldpatronen waarbij "
-        "het cumulatieve spoor aantoonbaar beter presteert."
-    ),
-    "exclude_from_combined": (
-        "Opleidingen die worden overgeslagen in de combined-modus ('beide "
-        "sporen'). Gebruik dit als de combined-voorspelling voor deze "
-        "opleiding aantoonbaar slechter presteert dan het cumulatieve spoor "
-        "alleen."
-    ),
-    "validation_separator": (
-        "Scheidingsteken waarmee de validatie het ruwe telbestand inleest. "
-        "';' voor het legacy Studielink-formaat, ',' voor een SQL-export "
-        "— moet gelijk zijn aan cumulative_input.separator."
-    ),
+    "min_training_year": "Oudere collegejaren tellen niet mee.",
+    "validation_separator": "Het teken tussen de kolommen in je telbestanden.",
     "validation_programme_column": (
-        "Kolom waarop validatiefouten worden gegroepeerd. Meestal "
-        "'Groepeernaam'; zet dit op 'Isatcode' als je databron die kolom niet "
-        "levert (zoals bij een SQL-export)."
+        "Kolom met de opleiding. Meestal 'Groepeernaam'; kies 'Isatcode' als je bestand die "
+        "kolom niet heeft."
     ),
-    "validation_herkomst_allowed": (
-        "Toegestane waarden in de Herkomst-kolom van het telbestand. Een "
-        "andere waarde levert een validatiefout op."
-    ),
-    "validation_required_columns": (
-        "Kolommen die verplicht in het ruwe telbestand moeten staan. "
-        "Ontbreekt er één, dan stopt de validatie met een foutmelding."
-    ),
-    "aggregate": (
-        "Tel fijnmazige invoerrijen op naar de canonieke grain. Nodig als je "
-        "databron meerdere rijen per opleiding, week en herkomst levert (bereken "
-        "'Gewogen' per rij, sommeer daarna); anders crasht de pivot op dubbele "
-        "indexrijen."
-    ),
-    "drop_deleted": (
-        "Filter rijen met een soft-delete-vlag (etl_is_deleted ≠ 0) weg, als je "
-        "databron die kolom levert."
-    ),
-    "cpu_count": (
-        "Aantal CPU-cores voor de parallelle voorspelling. Leeg = automatisch "
-        "(os.cpu_count()). Verlaag dit om het CPU-gebruik op een gedeelde machine "
-        "te beperken."
-    ),
-    "weight_individual": "Gewicht van het individuele spoor in dit weeksegment.",
-    "weight_cumulative": "Gewicht van het cumulatieve spoor in dit weeksegment.",
-    "excl_year": "Exact collegejaar om uit te sluiten (bijv. 2020).",
-    "excl_herkomst": "Optioneel: beperk de regel tot NL, EER of Niet-EER.",
-    "excl_examentype": "Optioneel: beperk de regel tot Bachelor, Master of Pre-master.",
-    "excl_opleiding": "Optioneel: beperk de regel tot één programmasleutel.",
-}
-
-_GROUP_LABELS = {
-    "master_week_17_23": "Masters — begin jaar (wk 17–23)",
-    "week_30_34": "Iedereen — midden jaar (wk 30–34)",
-    "week_35_37": "Iedereen — vlak voor deadline (wk 35–37)",
-    "default": "Alle overige situaties",
+    "validation_herkomst_allowed": "Een andere waarde in de kolom Herkomst geeft een melding.",
+    "validation_required_columns": "Ontbreekt een van deze kolommen, dan stopt de controle.",
+    "aggregate": "Nodig als je bestand meerdere rijen heeft per opleiding, week en herkomst.",
+    "drop_deleted": "Slaat rijen over die in je bronsysteem als verwijderd zijn gemarkeerd.",
+    "cpu_count": "Lager maakt een run langzamer, maar laat ruimte voor andere programma's.",
+    "excl_year": "Collegejaar, bijvoorbeeld 2020.",
+    "excl_herkomst": "Alleen voor NL, EER of Niet-EER. Mag leeg blijven.",
+    "excl_examentype": "Alleen voor Bachelor, Master of Pre-master. Mag leeg blijven.",
+    "excl_opleiding": "Alleen voor één opleiding (isatcode). Mag leeg blijven.",
 }
 
 _EXCL_PLACEHOLDERS = {
-    "year": "bijv. 2020",
-    "herkomst": "NL / EER / Niet-EER",
-    "examentype": "Bachelor / Master",
-    "opleiding": "programmasleutel",
+    "year": "2020",
+    "herkomst": "NL, EER of Niet-EER",
+    "examentype": "Bachelor of Master",
+    "opleiding": "isatcode",
 }
+
+
+@contextmanager
+def _section(title: str, icon: str, intro: str, *, state: str = "", opened: bool = False) -> Iterator[ui.expansion]:
+    """Inklapbare kaart voor één groep instellingen.
+
+    Args:
+        title: Naam van de groep.
+        icon: Icoon in de tegel.
+        intro: Eén zin uitleg bovenaan.
+        state: Korte stand van zaken, zichtbaar als de kaart dicht is.
+        opened: Begin uitgeklapt.
+    """
+    with ui.card().classes("w-full").style("padding: 6px 22px"), ui.expansion(value=opened).classes(
+        "w-full"
+    ).props(f'header-class="px-0 py-3" aria-label="{title}"') as expansion:
+        with expansion.add_slot("header"), ui.row().classes("items-center gap-4 grow no-wrap"):
+            with ui.element("div").classes("sp-tile").style(
+                f"background:{theme.TINT_BLUE}; color:{theme.PRIMARY}; font-size:19px"
+            ):
+                ui.icon(icon)
+            with ui.column().classes("gap-0"):
+                ui.label(title).classes("text-base font-semibold").props("role=heading aria-level=2")
+                if state:
+                    ui.label(state).classes("text-sm").style(f"color:{theme.MUTED}")
+        with ui.column().classes("w-full gap-4 pb-4"):
+            ui.label(intro).classes("text-sm").style("max-width:75ch")
+            yield expansion
+
+
+def _count(n: int, one: str, many: str) -> str:
+    return f"{n} {one if n == 1 else many}"
 
 
 def create() -> None:
@@ -214,7 +160,7 @@ def create() -> None:
     @ui.page("/config", response_timeout=60)
     async def config_page() -> None:
         with page_shell(active="/config", title="Configuratie"):
-            section_title("Configuratie", "Pas de model- en pipelineparameters aan.")
+            section_title("Configuratie", "Kies je instelling. De rest mag je laten staan; wijzigingen worden vanzelf bewaard.")
             if not STATE.is_initialised:
                 empty_state(
                     icon="folder_off",
@@ -247,7 +193,7 @@ class _ConfigView:
         try:
             self._config = config_io.load_config(path)
         except (FileNotFoundError, json.JSONDecodeError) as exc:
-            self._load_error = f"Controleer het bestand {path}. Details: {exc}"
+            self._load_error = f"Controleer {os.path.basename(path)}. Details: {exc}"
             self._config = {}
             return
         self._nf_rows: list[dict] = [
@@ -286,41 +232,25 @@ class _ConfigView:
 
     def _build(self) -> None:
         with ui.tabs().props("indicator-color=accent align=left").classes("w-full") as tabs:
-            tab_basis = ui.tab("Basis", icon="rocket_launch")
+            tab_basis = ui.tab("Basis", icon="account_balance")
             tab_adv = ui.tab("Geavanceerd", icon="tune")
-            tab_json = ui.tab("JSON", icon="data_object")
+            tab_json = ui.tab("JSON", icon="terminal")
 
         with ui.tab_panels(tabs, value=tab_basis).classes("w-full"):
-            with ui.tab_panel(tab_basis):
-                self._build_basis()
-            with ui.tab_panel(tab_adv):
+            with ui.tab_panel(tab_basis).classes("gap-4"):
+                self._institution_card()
+                self._week_card()
+            with ui.tab_panel(tab_adv).classes("gap-3"):
                 self._build_advanced()
-            with ui.tab_panel(tab_json):
+            with ui.tab_panel(tab_json).classes("gap-4"):
                 self._build_json()
-                tab_json.on("click", self._run_json_editor_init)
 
-        with ui.row().classes("w-full justify-end mt-6"):
+        with ui.row().classes("w-full justify-end"):
             ui.button(
-                "Volgende", icon="arrow_forward",
-                on_click=self._on_next_click,
-            ).props("unelevated color=accent")
+                "Naar Uitvoeren", icon="arrow_forward", on_click=self._on_next_click
+            ).props("unelevated")
 
     # ─── Basis-tabblad ───────────────────────────────────────────────────────
-
-    def _build_basis(self) -> None:
-        # Intro-banner
-        with ui.row().classes("items-center gap-3 mb-5 px-4 py-3 rounded-xl").style(
-            f"background: {theme.ACCENT}0e; border: 1px solid {theme.ACCENT}30"
-        ):
-            ui.icon("rocket_launch").style(f"color: {theme.ACCENT}; font-size: 20px;")
-            with ui.column().classes("gap-0"):
-                ui.label("Begin hier").classes("font-medium text-sm")
-                ui.label(
-                    "Pas deze 2 instellingen aan — de rest werkt prima met de aanbevolen waarden."
-                ).classes("text-sm opacity-60")
-
-        self._institution_card()
-        self._week_card()
 
     def _institution_card(self) -> None:
         current = [str(c) for c in self._config.setdefault("institution_filter", [])]
@@ -332,70 +262,51 @@ class _ConfigView:
         options = institution_options([*current, *choice_codes])
         selected = current[0] if len(current) == 1 else None
 
-        with ui.card().classes("w-full mb-4"):
-            with ui.row().classes("items-start gap-4 no-wrap"):
-                with ui.element("div").classes(
-                    "w-12 h-12 rounded-xl flex items-center justify-center flex-none mt-1"
-                ).style(f"background: {theme.ACCENT}18"):
-                    ui.icon("account_balance").style(f"color: {theme.ACCENT}; font-size: 22px;")
-                with ui.column().classes("gap-1 grow"):
-                    with ui.row().classes("items-center gap-2 flex-wrap"):
-                        ui.label("Jouw instelling").classes("text-base font-medium")
-                        ui.badge("Essentieel").props("color=primary").classes("text-xs px-2")
-                    ui.label(
-                        "Kies je universiteit of hogeschool. De prognose gebruikt dan "
-                        "alleen de teldata van die instelling."
-                    ).classes("text-sm opacity-60 mt-1")
-
-                    self._inst_select = (
-                        ui.select(
-                            options=options,
-                            value=selected,
-                            label="Selecteer je instelling",
-                            with_input=True,
-                            clearable=True,
-                        )
-                        .props("outlined input-debounce=0")
-                        .classes("w-full mt-2")
+        with ui.card().classes("w-full"), ui.row().classes("w-full items-start gap-4 no-wrap"):
+            with ui.element("div").classes("sp-tile").style(
+                f"background:{theme.NPULS_YELLOW}; color:{theme.PRIMARY}"
+            ):
+                ui.icon("account_balance")
+            with ui.column().classes("gap-1 grow min-w-0"):
+                ui.label("Jouw instelling").classes("text-base font-semibold").props(
+                    "role=heading aria-level=2"
+                )
+                ui.label("De voorspelling gebruikt dan alleen de aanmeldingen van die instelling.").classes(
+                    "text-sm"
+                ).style(f"color:{theme.MUTED}")
+                self._inst_select = (
+                    ui.select(
+                        options=options,
+                        value=selected,
+                        label="Kies je hogeschool of universiteit",
+                        with_input=True,
+                        clearable=True,
                     )
-                    self._inst_select.on_value_change(self._on_institution_change)
-
-                    with ui.row().classes("items-center gap-1.5 mt-2"):
-                        if data_codes:
-                            ui.icon("folder_open").style(
-                                f"color: {theme.INFO}; font-size: 14px;"
-                            )
-                            ui.label(
-                                f"{len(data_codes)} instelling(en) gevonden in de telbestanden."
-                            ).classes("text-xs").style(f"color: {theme.INFO}")
-                        else:
-                            ui.icon("info").style("color: #aaa; font-size: 14px;")
-                            ui.label(
-                                "Nog geen telbestanden: je kiest uit alle hogescholen en "
-                                "universiteiten in de DUO-lijst."
-                            ).classes("text-xs").style("color: #aaa;")
-
-                    if len(current) > 1:
-                        names = ", ".join(institution_label(c) for c in current)
-                        ui.label(
-                            f"Je configuratie bevat nog meerdere instellingen ({names}). "
-                            "Kies er hierboven één; tot dan blijven deze "
-                            "instellingen ongewijzigd staan."
-                        ).classes("text-xs font-medium mt-1").style(
-                            f"color: {theme.WARNING_TEXT}"
-                        )
-
-                    self._inst_empty_hint = ui.label(
-                        "Nog geen instelling gekozen: de prognose telt nu alle "
-                        "instellingen in je telbestanden bij elkaar op."
-                    ).classes("text-xs font-medium mt-1").style(f"color: {theme.WARNING_TEXT}")
-                    self._inst_empty_hint.set_visibility(not current)
+                    .props("outlined input-debounce=0")
+                    .classes("w-full mt-2")
+                )
+                self._inst_select.on_value_change(self._on_institution_change)
+                ui.label(
+                    f"{_count(len(data_codes), 'instelling', 'instellingen')} gevonden in je telbestanden."
+                    if data_codes
+                    else "Er zijn nog geen telbestanden: je kiest uit alle hogescholen en universiteiten."
+                ).classes("text-sm").style(f"color:{theme.MUTED}")
+                if len(current) > 1:
+                    names = ", ".join(institution_label(c) for c in current)
+                    ui.label(
+                        f"Er staan nu meerdere instellingen ingesteld ({names}). Kies er één; "
+                        "tot die tijd blijft dit zo staan."
+                    ).classes("text-sm font-medium")
+                self._inst_empty_hint = ui.label(
+                    "Nog geen instelling gekozen: alle instellingen in je telbestanden worden "
+                    "bij elkaar opgeteld."
+                ).classes("text-sm font-medium sp-error")
+                self._inst_empty_hint.set_visibility(not current)
 
     def _week_card(self) -> None:
         mc = self._config.setdefault("model_config", {})
         _REC_WEEK = 38
         _PRESET_WEEKS = [36, 37, 38, 39, 40]
-        _SUBTITLES = {38: "Meeste instellingen"}
         _MIN_WEEK, _MAX_WEEK = 1, 52
 
         def _current() -> int:
@@ -415,72 +326,40 @@ class _ConfigView:
 
         @ui.refreshable
         def _week_tiles() -> None:
-            A = theme.ACCENT
             current = _current()
-            # Toon de vaste presets; valt de huidige waarde erbuiten, voeg hem toe
-            # zodat een handmatig gekozen week ook als geselecteerde tegel oplicht.
-            weeks = sorted(set(_PRESET_WEEKS) | {current})
-            with ui.row().classes("gap-2 flex-wrap mt-3"):
-                for wk in weeks:
-                    is_sel = wk == current
-                    is_rec = wk == _REC_WEEK
-                    border = A if is_sel else ("#e0e0e0" if not is_rec else f"{A}55")
-                    bg = f"{A}12" if is_sel else ("white" if not is_rec else f"{A}06")
-                    label_col = A if is_sel else ("#555" if not is_rec else A)
-                    subtitle = _SUBTITLES.get(wk, "")
-
-                    tile = ui.element("div").style(
-                        f"padding:10px 16px;border-radius:10px;"
-                        f"border:2px solid {border};background:{bg};"
-                        f"cursor:pointer;text-align:center;min-width:72px;"
-                        f"transition:border-color 0.15s,background 0.15s,box-shadow 0.15s;"
-                        + (f"box-shadow:0 0 0 3px {A}22;" if is_sel else "")
+            # Een handmatig gekozen week buiten de vaste keuzes blijft zichtbaar.
+            with ui.row().classes("gap-2 mt-2"):
+                for week in sorted(set(_PRESET_WEEKS) | {current}):
+                    ui.button(
+                        f"Week {week}" + (" (aanbevolen)" if week == _REC_WEEK else ""),
+                        color=None,
+                        on_click=lambda w=week: _apply(w),
+                    ).props(f"flat aria-pressed={'true' if week == current else 'false'}").classes(
+                        "sp-seg" + (" is-on" if week == current else "")
                     )
-                    tile.on("click", lambda w=wk: _apply(w))
-                    with tile:
-                        ui.label(f"Week {wk}").style(
-                            f"font-size:15px;font-weight:{'700' if is_sel else '600'};"
-                            f"color:{label_col};line-height:1.2;"
-                        )
-                        if subtitle:
-                            ui.label(subtitle).style(
-                                f"font-size:10px;color:{'#aaa' if not is_sel else A};"
-                                f"margin-top:2px;"
-                            )
-                        if is_rec:
-                            ui.label("★ aanbevolen").style(
-                                f"font-size:9px;color:{A};font-weight:600;"
-                                f"margin-top:3px;letter-spacing:0.03em;"
-                            )
 
         @ui.refreshable
         def _horizon_hint() -> None:
             current = _current()
-            start = _start_week(current)
-            with ui.row().classes("items-center gap-1.5 mt-3"):
-                ui.icon("timeline").style(f"color:{theme.INFO};font-size:14px;")
-                ui.label(
-                    f"Het academisch jaar loopt dan van week {start} tot en met "
-                    f"week {current} (het jaar erop)."
-                ).classes("text-xs").style(f"color:{theme.INFO}")
+            ui.label(
+                f"Het academisch jaar loopt van week {_start_week(current)} tot en met week "
+                f"{current} een jaar later."
+            ).classes("text-sm").style(f"color:{theme.MUTED}")
 
-        with ui.card().classes("w-full mb-4"):
-            with ui.row().classes("items-start gap-4 no-wrap"):
-                with ui.element("div").classes(
-                    "w-12 h-12 rounded-xl flex items-center justify-center flex-none mt-1"
-                ).style(f"background: {theme.SECONDARY}18"):
-                    ui.icon("event_note").style(
-                        f"color: {theme.SECONDARY}; font-size: 22px;"
-                    )
-                with ui.column().classes("gap-1 grow"):
-                    ui.label("Einde academisch jaar").classes("text-base font-medium")
-                    ui.label(
-                        "In welke Studielink-week eindigt het academisch jaar? "
-                        "Dit bepaalt de seizoensvolgorde en de voorspelhorizon."
-                    ).classes("text-sm opacity-60 mt-1")
-
-                    _week_tiles()
-                    _horizon_hint()
+        with ui.card().classes("w-full"), ui.row().classes("w-full items-start gap-4 no-wrap"):
+            with ui.element("div").classes("sp-tile").style(
+                f"background:{theme.PRIMARY}; color:{theme.NPULS_YELLOW}"
+            ):
+                ui.icon("calendar_month")
+            with ui.column().classes("gap-1 grow min-w-0"):
+                ui.label("Einde van het academisch jaar").classes("text-base font-semibold").props(
+                    "role=heading aria-level=2"
+                )
+                ui.label("Laatste week waarin Studielink nog meetelt. Voor de meeste instellingen is dat 38.").classes(
+                    "text-sm"
+                ).style(f"color:{theme.MUTED}")
+                _week_tiles()
+                _horizon_hint()
 
     def _render_excl_year_chips(self) -> None:
         self._excl_years_chips.clear()
@@ -488,26 +367,23 @@ class _ConfigView:
 
         if not years:
             with self._excl_years_chips:
-                ui.label("Geen jaren uitgesloten.").classes("text-sm opacity-40 italic")
+                ui.label("Geen jaren uitgesloten.").classes("text-sm").style(f"color:{theme.MUTED}")
             return
 
         with self._excl_years_chips:
-            for yr_str in (str(y) for y in years):
-                with ui.row().classes(
-                    "items-center gap-1 px-3 py-1 rounded-full no-wrap"
-                ).style(
-                    f"background: {theme.WARNING}18; "
-                    f"border: 1px solid {theme.WARNING}40;"
-                ):
-                    ui.label(yr_str).classes("text-sm font-medium font-mono").style(
-                        f"color: {theme.WARNING_TEXT}"
-                    )
-                    ui.button(
-                        icon="close",
-                        on_click=lambda _e, y=yr_str: self._remove_excl_year(y),
-                    ).props("flat round dense").style(
-                        f"color: {theme.WARNING}; width: 20px; height: 20px;"
-                    )
+            for year in (str(y) for y in years):
+                self._chip(year, lambda _e, y=year: self._remove_excl_year(y))
+
+    @staticmethod
+    def _chip(text: str, on_remove) -> None:
+        """Gekozen waarde met een kruisje om hem weg te halen."""
+        with ui.row().classes("items-center gap-1 pl-3 pr-1 py-1 rounded-full no-wrap").style(
+            f"background:{theme.TINT_BLUE}"
+        ):
+            ui.label(text).classes("text-sm font-medium")
+            ui.button(icon="close", on_click=on_remove).props(
+                f'flat round dense size=sm color=dark aria-label="{text} weghalen"'
+            )
 
     def _available_year_options(self) -> list[int]:
         """Kiesbare jaren minus de reeds uitgesloten jaren (oplopend)."""
@@ -581,103 +457,21 @@ class _ConfigView:
             self._refresh_year_input()
             self._mark_dirty()
             ui.notify(
-                f"COVID-jaren toegevoegd: {', '.join(str(y) for y in added)}.",
+                f"Uitgesloten: {', '.join(str(y) for y in added)}.",
                 type="positive",
             )
         else:
-            ui.notify("De beschikbare COVID-jaren staan al in de lijst.", type="info")
+            ui.notify("Deze jaren zijn al uitgesloten.", type="info")
 
     # ─── Geavanceerd-tabblad ─────────────────────────────────────────────────
 
     def _build_advanced(self) -> None:
-        with ui.row().classes("items-center gap-3 mb-5 px-4 py-3 rounded-xl").style(
-            f"background: linear-gradient(135deg, {theme.ACCENT}18, {theme.SECONDARY}0a); "
-            f"border: 1px solid {theme.ACCENT}35;"
-        ):
-            with ui.element("div").classes(
-                "w-10 h-10 rounded-xl flex items-center justify-center flex-none"
-            ).style(f"background: {theme.ACCENT}38;"):
-                ui.icon("tune").style(f"color: {theme.ACCENT}; font-size: 20px;")
-            with ui.column().classes("gap-0.5 grow"):
-                ui.label("Geavanceerde instellingen").classes("font-semibold text-sm")
-                ui.label(
-                    "Modellen, ensemble-gewichten en uitsluitingsregels. "
-                    "Wijzig alleen als je weet wat je doet."
-                ).classes("text-sm opacity-55")
-
-        self._filtering_section()
-        self._model_section()
         self._cwf_section()
-        self._ensemble_section()
-        self._programme_multiselect_section(
-            config_key="ensemble_override_cumulative",
-            title="Ensemble-uitzondering",
-            icon="rule",
-            color=theme.SECONDARY,
-            help=HELP["ensemble_override_cumulative"],
-            select_label="Opleidingen (altijd cumulatief spoor)",
-        )
-        self._programme_multiselect_section(
-            config_key="exclude_from_combined",
-            title="Uitgesloten van combined-modus",
-            icon="block",
-            color=theme.NEGATIVE,
-            help=HELP["exclude_from_combined"],
-            select_label="Opleidingen (overslaan in combined-modus)",
-        )
+        self._filtering_section()
         self._nf_section()
         self._excl_section()
         self._validation_section()
         self._runtime_section()
-
-    def _programme_multiselect_section(
-        self,
-        *,
-        config_key: str,
-        title: str,
-        icon: str,
-        color: str,
-        help: str,
-        select_label: str,
-    ) -> None:
-        """Herbruikbare kaart voor een lijst van programmasleutels (isatcode of naam).
-
-        Gebruikt dezelfde zoekbare opleiding-keuzelijst als *Filteren* en
-        *Numerus fixus* (:attr:`_programme_options`), maar staat ook vrij
-        getypte waarden toe — sommige secties (bijv. ``ensemble_override_cumulative``)
-        keyen historisch op de leesbare opleidingsnaam in plaats van de isatcode.
-        """
-        values = self._config.setdefault(config_key, [])
-        label = f"{title} — {len(values)} opleiding(en)" if values else f"{title} — geen"
-        with ui.expansion(label, icon=icon, value=False).classes("w-full mb-3").style(
-            f"background: white; border-radius: 10px; overflow: hidden; "
-            f"border: 1px solid {color}20; border-left: 4px solid {color}; "
-            f"box-shadow: 0 1px 6px rgba(0,0,0,0.06);"
-        ):
-            ui.label(help).classes("text-sm opacity-60 mb-2")
-
-            current = [filtering_io.isatcode_str(v) or str(v) for v in values]
-            opts = dict(self._programme_options)
-            for raw, key in zip(values, current):
-                opts.setdefault(key, str(raw))
-
-            sel = (
-                ui.select(
-                    options=opts,
-                    value=current,
-                    multiple=True,
-                    with_input=True,
-                    label=select_label,
-                )
-                .props("use-chips new-value-mode=add-unique outlined")
-                .classes("w-full")
-            )
-
-            def _on_change(e, key=config_key) -> None:
-                self._config[key] = list(e.value or [])
-                self._mark_dirty()
-
-            sel.on_value_change(_on_change)
 
     def _load_student_count_df(self):
         path = os.path.join(
@@ -847,105 +641,48 @@ class _ConfigView:
             + len(self._filtering.get("herkomst", []))
             + len(self._filtering.get("examentype", []))
         )
-        header_suffix = f" — {active_count} filter(s) actief" if active_count else " — geen filter (alle data)"
-
-        with ui.expansion(
-            f"Filteren{header_suffix}", icon="filter_alt", value=False
-        ).classes("w-full mb-3").style(
-            f"background: white; border-radius: 10px; overflow: hidden; "
-            f"border: 1px solid {theme.INFO}20; border-left: 4px solid {theme.INFO}; "
-            f"box-shadow: 0 1px 6px rgba(61,104,236,0.08);"
-        ) as self._filter_expansion:
-            with ui.row().classes("items-center gap-3 mb-4 px-4 py-3 rounded-xl").style(
-                f"background: {theme.INFO}08; border: 1px solid {theme.INFO}25"
-            ):
-                ui.icon("info").style(f"color: {theme.INFO}; font-size: 16px;")
-                ui.label(
-                    "Leeg = geen filter (alle data). Vul alleen in als je de pipeline "
-                    "wilt beperken tot bepaalde opleidingen, herkomsten of examentypes."
-                ).classes("text-sm").style(f"color: {theme.INFO}99")
-
-            # --- Opleidingen ---
-            with ui.column().classes("w-full gap-1 mb-4"):
-                with ui.row().classes("items-center gap-2 mb-1"):
-                    ui.label("Opleidingen").classes("text-sm font-semibold")
-                    if self._filtering.get("programme"):
-                        ui.badge(
-                            f"{len(self._filtering['programme'])} geselecteerd"
-                        ).props("color=accent outline").classes("text-xs")
-                    else:
-                        ui.badge("Alle").props("color=positive outline").classes("text-xs")
-                ui.label(
-                    "Leeg = alle opleidingen. Typ om te zoeken op isatcode of naam, "
-                    "of voer een isatcode handmatig in."
-                ).classes("text-xs opacity-50")
-                self._filter_programme_select = (
-                    ui.select(
-                        options=dict(self._programme_options),
-                        value=[
-                            filtering_io.isatcode_str(c)
-                            for c in self._filtering.get("programme", [])
-                        ],
-                        multiple=True,
-                        with_input=True,
-                        label="Opleidingen selecteren (isatcode)",
-                    )
-                    .props("use-chips new-value-mode=add-unique outlined")
-                    .classes("w-full mt-1")
+        with _section(
+            "Filteren",
+            "filter_alt",
+            "Voorspel alleen een deel van je opleidingen. Alles leeg betekent: geen filter.",
+            state=_count(active_count, "filter actief", "filters actief") if active_count else "alle opleidingen",
+        ):
+            self._filter_programme_select = (
+                ui.select(
+                    options=dict(self._programme_options),
+                    value=[
+                        filtering_io.isatcode_str(c) for c in self._filtering.get("programme", [])
+                    ],
+                    multiple=True,
+                    with_input=True,
+                    label="Opleidingen: zoek op naam of isatcode",
                 )
-                self._filter_programme_select.on_value_change(
-                    self._on_filter_programme_change
+                .props("use-chips new-value-mode=add-unique outlined")
+                .classes("w-full")
+            )
+            self._filter_programme_select.on_value_change(self._on_filter_programme_change)
+            with ui.row().classes("w-full gap-x-12 gap-y-4"):
+                self._filter_herkomst_boxes = self._checkboxes(
+                    "Herkomst", "herkomst", filtering_io.HERKOMST_CHOICES, self._on_filter_herkomst_change
                 )
-
-            # --- Herkomst & Examentype naast elkaar ---
-            with ui.row().classes("w-full gap-4 no-wrap mb-4"):
-                with ui.card().classes("grow").style(
-                    "border: 1px solid #e8e8e8; box-shadow: none;"
-                ):
-                    with ui.row().classes("items-center gap-2 mb-1"):
-                        ui.label("Herkomst").classes("text-sm font-semibold")
-                        selected_h = self._filtering.get("herkomst", [])
-                        if selected_h:
-                            ui.badge(
-                                f"{len(selected_h)} geselecteerd"
-                            ).props("color=accent outline").classes("text-xs")
-                        else:
-                            ui.badge("Alle").props("color=positive outline").classes("text-xs")
-                    ui.label("Leeg = alle herkomsten.").classes("text-xs opacity-50 mb-2")
-                    self._filter_herkomst_boxes = {}
-                    for choice in filtering_io.HERKOMST_CHOICES:
-                        cb = ui.checkbox(
-                            choice,
-                            value=choice in self._filtering.get("herkomst", []),
-                        )
-                        cb.on_value_change(self._on_filter_herkomst_change)
-                        self._filter_herkomst_boxes[choice] = cb
-
-                with ui.card().classes("grow").style(
-                    "border: 1px solid #e8e8e8; box-shadow: none;"
-                ):
-                    with ui.row().classes("items-center gap-2 mb-1"):
-                        ui.label("Examentype").classes("text-sm font-semibold")
-                        selected_e = self._filtering.get("examentype", [])
-                        if selected_e:
-                            ui.badge(
-                                f"{len(selected_e)} geselecteerd"
-                            ).props("color=accent outline").classes("text-xs")
-                        else:
-                            ui.badge("Alle").props("color=positive outline").classes("text-xs")
-                    ui.label("Leeg = alle examentypes.").classes("text-xs opacity-50 mb-2")
-                    self._filter_examentype_boxes = {}
-                    for choice in filtering_io.EXAMENTYPE_CHOICES:
-                        cb = ui.checkbox(
-                            choice,
-                            value=choice in self._filtering.get("examentype", []),
-                        )
-                        cb.on_value_change(self._on_filter_examentype_change)
-                        self._filter_examentype_boxes[choice] = cb
-
-            # --- Live preview ---
-            self._filter_preview = ui.column().classes("w-full")
+                self._filter_examentype_boxes = self._checkboxes(
+                    "Examentype", "examentype", filtering_io.EXAMENTYPE_CHOICES,
+                    self._on_filter_examentype_change,
+                )
+            self._filter_preview = ui.row().classes("items-center gap-2 no-wrap")
             self._update_filter_preview()
+
+    def _checkboxes(self, title: str, key: str, choices, on_change) -> dict[str, ui.checkbox]:
+        """Groep vinkjes voor één filter; geeft het vinkje per keuze terug."""
+        boxes: dict[str, ui.checkbox] = {}
+        with ui.column().classes("gap-0"):
+            ui.label(title).classes("text-sm font-semibold")
+            with ui.row().classes("gap-x-4 gap-y-0"):
+                for choice in choices:
+                    boxes[choice] = ui.checkbox(
+                        choice, value=choice in self._filtering.get(key, []), on_change=on_change
+                    )
+        return boxes
 
     def _on_filter_programme_change(self, e) -> None:
         # Normaliseer naar canonieke isatcode-strings (ook handmatig getypte
@@ -974,14 +711,9 @@ class _ConfigView:
         self._filter_preview.clear()
         with self._filter_preview:
             if self._student_df is None:
-                with ui.row().classes("items-center gap-2 px-3 py-2 rounded-lg").style(
-                    "background: #f5f5f5; border: 1px solid #e0e0e0;"
-                ):
-                    ui.icon("info").style("color: #aaa; font-size: 14px;")
-                    ui.label(
-                        "Live preview niet beschikbaar — "
-                        "draai eerst de pipeline om student_count te genereren."
-                    ).classes("text-xs opacity-60")
+                ui.label(
+                    "Na je eerste voorspelling zie je hier hoeveel opleidingen overblijven."
+                ).classes("text-sm").style(f"color:{theme.MUTED}")
                 return
 
             roles = self._config.get("column_roles", {})
@@ -997,89 +729,14 @@ class _ConfigView:
             if total == 0:
                 return
 
-            pct = remaining / total
-            if pct >= 0.999:
-                color, icon = theme.POSITIVE, "check_circle"
-                msg = f"Alle {total} opleidingen geselecteerd (geen filter actief)."
-            elif remaining > 0:
-                color, icon = theme.ACCENT, "filter_alt"
-                msg = f"{remaining} van {total} opleidingen geselecteerd na filtering."
+            if remaining == total:
+                color, icon, msg = theme.POSITIVE, "check_circle", f"Alle {total} opleidingen doen mee."
+            elif remaining:
+                color, icon, msg = theme.PRIMARY, "filter_alt", f"{remaining} van {total} opleidingen doen mee."
             else:
-                color, icon = theme.NEGATIVE, "warning"
-                msg = "Geen opleidingen geselecteerd — controleer je filterinstellingen."
-
-            with ui.row().classes("items-center gap-2 px-4 py-2 rounded-lg").style(
-                f"background: {color}12; border: 1px solid {color}35;"
-            ):
-                ui.icon(icon).style(f"color: {color}; font-size: 16px;")
-                ui.label(msg).classes("text-sm font-medium").style(f"color: {color}")
-
-    def _model_section(self) -> None:
-        mc = self._config.setdefault("model_config", {})
-        ts = mc.get("cumulative_timeseries", "sarima")
-        with ui.expansion(f"Modelkeuze — {ts}", icon="model_training", value=False).classes(
-            "w-full mb-3"
-        ).style(
-            f"background: white; border-radius: 10px; overflow: hidden; "
-            f"border: 1px solid {theme.ACCENT}20; border-left: 4px solid {theme.ACCENT}; "
-            f"box-shadow: 0 1px 6px rgba(221,120,75,0.08);"
-        ):
-            ui.label(
-                "Welke algoritmen worden gebruikt voor tijdreeks, regressie en classificatie? "
-                "Vergelijk alternatieven via de Benchmark-pagina."
-            ).classes("text-sm opacity-60 mb-3")
-            with ui.grid(columns=3).classes("w-full gap-4"):
-                self._adv_select(
-                    "Tijdreeksmodel",
-                    config_io.TIMESERIES_CHOICES,
-                    mc,
-                    "cumulative_timeseries",
-                    "sarima",
-                    help=HELP["cumulative_timeseries"],
-                    recommend="sarima",
-                )
-                self._adv_select(
-                    "Regressor (cumulatief)",
-                    config_io.REGRESSOR_CHOICES,
-                    mc,
-                    "cumulative_regressor",
-                    "xgboost",
-                    help=HELP["cumulative_regressor"],
-                    recommend="xgboost",
-                )
-                self._adv_select(
-                    "Classifier (individueel)",
-                    config_io.CLASSIFIER_CHOICES,
-                    mc,
-                    "individual_classifier",
-                    "xgboost",
-                    help=HELP["individual_classifier"],
-                    recommend="xgboost",
-                )
-
-            ui.separator().classes("my-3")
-            with ui.row().classes("items-end gap-4 flex-wrap"):
-                my_inp = (
-                    ui.number(
-                        label="Vroegste trainingsjaar (min_training_year)",
-                        value=int(mc.get("min_training_year", 2016)),
-                        min=1990,
-                        max=2100,
-                        step=1,
-                        precision=0,
-                    )
-                    .props("outlined")
-                    .classes("w-64")
-                )
-                my_inp.tooltip(HELP["min_training_year"])
-
-                def _on_min_training_year(e) -> None:
-                    if e.value is None:
-                        return
-                    mc["min_training_year"] = int(e.value)
-                    self._mark_dirty()
-
-                my_inp.on_value_change(_on_min_training_year)
+                color, icon, msg = theme.NEGATIVE, "error", "Geen enkele opleiding doet mee. Pas je filter aan."
+            ui.icon(icon).classes("text-lg").style(f"color:{color}")
+            ui.label(msg).classes("text-sm font-medium")
 
     def _cwf_section(self) -> None:
         from studentprognose.models.cwf import CWFParams
@@ -1087,353 +744,151 @@ class _ConfigView:
         mc = self._config.setdefault("model_config", {})
         defaults = CWFParams.defaults_as_dict()
         current = mc.get("cwf_params") or {}
-        with ui.expansion("CWF-model", icon="verified", value=False).classes(
-            "w-full mb-3"
-        ).style(
-            f"background: white; border-radius: 10px; overflow: hidden; "
-            f"border: 1px solid {theme.ACCENT}20; border-left: 4px solid {theme.ACCENT}; "
-            f"box-shadow: 0 1px 6px rgba(221,120,75,0.08);"
+
+        def _set(key: str, value) -> None:
+            mc.setdefault("cwf_params", {})[key] = value
+            self._mark_dirty()
+
+        with _section(
+            "CWF-model",
+            "verified",
+            "Zo rekent het model. De standaardwaarden zijn een goed begin; pas ze alleen aan als "
+            "je het effect daarna controleert op de pagina Benchmark.",
+            opened=True,
         ):
-            ui.label(
-                "Parameters van het confidence-weighted forecast-model (-d cwf). De "
-                "standaardwaarden zijn een goed startpunt; alle overige parameters staan "
-                "in het JSON-tabblad onder model_config.cwf_params."
-            ).classes("text-sm opacity-60 mb-3")
-
-            def _set(key, value) -> None:
-                mc.setdefault("cwf_params", {})[key] = value
-                self._mark_dirty()
-
-            with ui.grid(columns=3).classes("w-full gap-4"):
+            with ui.element("div").classes("sp-fields"):
                 for key, label, low, high, step, help_text in _CWF_FIELDS:
-                    inp = ui.number(
-                        label=label,
-                        value=current.get(key, defaults[key]),
-                        min=low,
-                        max=high,
-                        step=step,
-                    ).props("outlined").classes("w-full")
-                    inp.tooltip(help_text)
+                    field = ui.number(
+                        label=label, value=current.get(key, defaults[key]), min=low, max=high, step=step
+                    ).props("outlined")
+                    field.props["hint"] = help_text
 
                     def _on_change(e, k=key) -> None:
-                        if e.value is None:
-                            return
-                        value = int(e.value) if isinstance(defaults[k], int) else float(e.value)
-                        _set(k, value)
+                        if e.value is not None:
+                            whole = isinstance(defaults[k], int)
+                            _set(k, int(e.value) if whole else float(e.value))
 
-                    inp.on_value_change(_on_change)
+                    field.on_value_change(_on_change)
 
                 start = ui.number(
-                    label="Eerste trainingsjaar (leeg = min_training_year)",
-                    value=current.get("training_start_year"),
+                    label="Leren vanaf collegejaar",
+                    value=current.get("training_start_year") or mc.get("min_training_year", 2016),
                     min=1990,
                     max=2100,
                     step=1,
                     precision=0,
-                ).props("outlined clearable").classes("w-full")
-                start.tooltip("Vanaf welk collegejaar het CWF-model historie gebruikt.")
-                start.on_value_change(
-                    lambda e: _set("training_start_year", None if e.value is None else int(e.value))
-                )
+                ).props("outlined")
+                start.props["hint"] = HELP["min_training_year"]
 
-            sw = ui.switch(
-                "Herkomst 'Onbekend' verdelen over NL/EER/Niet-EER",
+                def _on_start(e) -> None:
+                    if e.value is None:
+                        return
+                    # Het algemene beginjaar bepaalt ook wat Uitvoeren laat zien.
+                    mc["min_training_year"] = int(e.value)
+                    if current.get("training_start_year") is not None:
+                        _set("training_start_year", None)
+                    self._mark_dirty()
+
+                start.on_value_change(_on_start)
+
+            ui.switch(
+                "Aanmeldingen met onbekende herkomst verdelen over NL, EER en Niet-EER",
                 value=current.get("redistribute_unknown_origin", True),
+                on_change=lambda e: _set("redistribute_unknown_origin", bool(e.value)),
             )
-            sw.tooltip(
-                "Aanmeldingen zonder bekende herkomst gelijk verdelen i.p.v. negeren."
-            )
-            sw.on_value_change(lambda e: _set("redistribute_unknown_origin", bool(e.value)))
-
-    def _adv_select(
-        self, label, choices, target, key, default, *, help=None, recommend=None
-    ) -> None:
-        value = target.get(key, default)
-        options = list(choices)
-        if value not in options:
-            options.append(value)
-        display = {o: f"{o}  ✓ aanbevolen" if o == recommend else o for o in options}
-        sel = ui.select(display, value=value, label=label).classes("w-full")
-        if help:
-            sel.tooltip(help)
-
-        def _on_change(e) -> None:
-            target[key] = e.value
-            self._mark_dirty()
-
-        sel.on_value_change(_on_change)
-
-    def _ensemble_section(self) -> None:
-        weights = self._config.setdefault("ensemble_weights", {})
-        with ui.expansion("Ensemble-gewichten", icon="balance", value=False).classes(
-            "w-full mb-3"
-        ).style(
-            f"background: white; border-radius: 10px; overflow: hidden; "
-            f"border: 1px solid {theme.NPULS_GREEN}20; border-left: 4px solid {theme.NPULS_GREEN}; "
-            f"box-shadow: 0 1px 6px rgba(0,175,129,0.08);"
-        ):
-            with ui.row().classes("items-start justify-between flex-wrap gap-2 mb-3"):
-                ui.label(
-                    "Per weeksegment: hoe zwaar telt het individuele spoor mee ten "
-                    "opzichte van het cumulatieve spoor? De schuifregelaar bepaalt de "
-                    "verdeling — beide sporen moeten optellen tot 100%."
-                ).classes("text-sm opacity-60 grow")
-                ui.badge("★ Aanbevolen: 50% / 50%").props(
-                    "color=accent outline"
-                ).classes("text-xs shrink-0 self-start")
-            self._ensemble_error = ui.column().classes("w-full")
-
-            for group in config_io.ENSEMBLE_GROUPS:
-                grp = weights.setdefault(group, {"individual": 0.5, "cumulative": 0.5})
-                ind_val = float(grp.get("individual", 0.5))
-
-                with ui.card().classes("w-full mb-2").style(
-                    "border: 1px solid #e8e8e8; box-shadow: none;"
-                ):
-                    with ui.row().classes("items-center gap-4 no-wrap w-full"):
-                        with ui.column().classes("gap-0 shrink-0").style("min-width: 200px"):
-                            ui.label(_GROUP_LABELS.get(group, group)).classes(
-                                "text-sm font-medium"
-                            )
-                            ui.label(group).classes("text-xs font-mono opacity-35 mt-0.5")
-
-                        with ui.column().classes("grow gap-2"):
-                            with ui.row().classes("items-center gap-3 no-wrap w-full"):
-                                with ui.row().classes("items-center gap-1 shrink-0").style(
-                                    "min-width: 90px; justify-content: flex-end"
-                                ):
-                                    ui.icon("person").style(
-                                        f"color: {theme.ACCENT}; font-size: 14px;"
-                                    )
-                                    ind_pct_lbl = ui.label(
-                                        f"{ind_val:.0%}"
-                                    ).classes("text-sm font-semibold").style(
-                                        f"color: {theme.ACCENT}"
-                                    )
-
-                                sl = ui.slider(
-                                    min=0, max=1, step=0.05, value=ind_val
-                                ).classes("grow")
-
-                                with ui.row().classes("items-center gap-1 shrink-0").style(
-                                    "min-width: 90px"
-                                ):
-                                    cum_pct_lbl = ui.label(
-                                        f"{1.0 - ind_val:.0%}"
-                                    ).classes("text-sm opacity-50")
-                                    ui.icon("stacked_line_chart").style(
-                                        f"color: {theme.SECONDARY}; font-size: 14px;"
-                                    )
-
-                            with ui.row().classes("justify-between w-full -mt-1"):
-                                ui.label("← meer individueel").classes("text-xs opacity-35")
-                                ui.label("meer cumulatief →").classes("text-xs opacity-35")
-
-                        def _make_handler(grp_d, i_lbl, c_lbl):
-                            def _on_weight(e) -> None:
-                                ind = round(float(e.value), 4)
-                                cum = round(1.0 - ind, 4)
-                                grp_d["individual"] = ind
-                                grp_d["cumulative"] = cum
-                                i_lbl.set_text(f"{ind:.0%}")
-                                c_lbl.set_text(f"{cum:.0%}")
-                                self._validate_ensemble()
-                                self._mark_dirty()
-
-                            return _on_weight
-
-                        sl.on_value_change(_make_handler(grp, ind_pct_lbl, cum_pct_lbl))
-
-            self._validate_ensemble()
 
     def _nf_section(self) -> None:
-        nf_label = (
-            f"Numerus fixus — {len(self._nf_rows)} opleiding(en)"
-            if self._nf_rows
-            else "Numerus fixus — geen"
-        )
-        with ui.expansion(nf_label, icon="lock", value=False).classes("w-full mb-3").style(
-            f"background: white; border-radius: 10px; overflow: hidden; "
-            f"border: 1px solid {theme.WARNING}25; border-left: 4px solid {theme.WARNING}; "
-            f"box-shadow: 0 1px 6px rgba(230,160,32,0.08);"
+        with _section(
+            "Numerus fixus",
+            "lock",
+            "Opleidingen met een maximum aantal plaatsen. De voorspelling komt daar nooit boven.",
+            state=_count(len(self._nf_rows), "opleiding", "opleidingen") if self._nf_rows else "geen",
         ):
-            ui.label(
-                "Opleidingen met een capaciteitslimiet. Gebruik exact dezelfde "
-                "programmasleutel als in je data — de voorspelling wordt op dit maximum afgetopt."
-            ).classes("text-sm opacity-60 mb-2")
             self._nf_container = ui.column().classes("w-full gap-2")
             self._render_nf_rows()
-            ui.button("Rij toevoegen", icon="add", on_click=self._add_nf_row).props("flat")
+            ui.button("Opleiding toevoegen", icon="add", on_click=self._add_nf_row).props("outline")
 
     def _excl_section(self) -> None:
-        excl_year_count = len(config_io.excluded_years(self._excl_rows))
-        excl_label = (
-            f"Uitsluitingsregels — {excl_year_count} jaar/jaren"
-            if excl_year_count
-            else "Uitsluitingsregels — geen"
-        )
-        with ui.expansion(excl_label, icon="block", value=False).classes(
-            "w-full mb-3"
-        ).style(
-            f"background: white; border-radius: 10px; overflow: hidden; "
-            f"border: 1px solid {theme.NEGATIVE}18; border-left: 4px solid {theme.NEGATIVE}; "
-            f"box-shadow: 0 1px 6px rgba(192,57,43,0.07);"
+        n = len(config_io.excluded_years(self._excl_rows))
+        with _section(
+            "Jaren uitsluiten",
+            "event_busy",
+            "Laat het model niet leren van een jaar dat sterk afwijkt. Het jaar dat je voorspelt "
+            "wordt nooit uitgesloten.",
+            state=_count(n, "jaar", "jaren") if n else "geen",
         ):
-            ui.label(
-                "Sluit bekende probleemjaren (bijv. COVID) of specifieke deelpopulaties "
-                "uit de trainingsdata. Het voorspeljaar zelf is altijd beschermd."
-            ).classes("text-sm opacity-60 mb-3")
-
-            # Aanbevolen: COVID-jaren snel toevoegen — alleen tonen als de
-            # data die jaren ook daadwerkelijk dekt (anders zou de knop
-            # jaren toevoegen die niet in de training zitten).
-            covid_selectable = [y for y in (2020, 2021) if y in self._selectable_years]
-            if covid_selectable:
-                covid_label = (
-                    "Voeg 2020 & 2021 toe"
-                    if len(covid_selectable) == 2
-                    else f"Voeg {covid_selectable[0]} toe"
-                )
-                with ui.row().classes(
-                    "items-center gap-3 px-4 py-3 rounded-xl mb-4"
-                ).style(f"background: {theme.ACCENT}09; border: 1px solid {theme.ACCENT}28"):
-                    ui.icon("star").style(f"color: {theme.ACCENT}; font-size: 18px;")
-                    with ui.column().classes("gap-0 grow"):
-                        ui.label("Aanbevolen: COVID-jaren uitsluiten").classes(
-                            "text-sm font-medium"
-                        ).style(f"color: {theme.ACCENT}")
-                        ui.label(
-                            "2020 en 2021 veroorzaakten atypische aanmeldpatronen. "
-                            "Uitsluiten verbetert de modelnauwkeurigheid voor de meeste instellingen."
-                        ).classes("text-xs opacity-70")
-                    ui.button(
-                        covid_label,
-                        icon="add_circle",
-                        on_click=self._add_covid_years,
-                    ).props("outline dense color=accent").classes("shrink-0")
-
-            # Eenvoudige jaar-chips (quick add/remove)
-            self._excl_years_chips = ui.row().classes("gap-2 flex-wrap mb-3 min-h-8")
+            self._excl_years_chips = ui.row().classes("gap-2")
             self._render_excl_year_chips()
+            self._new_year_input = None
             if self._selectable_years:
-                with ui.row().classes("items-center gap-2 mb-1"):
-                    opts = self._available_year_options()
+                options = self._available_year_options()
+                with ui.row().classes("items-center gap-2"):
                     self._new_year_input = (
-                        ui.select(
-                            options=opts,
-                            value=(opts[0] if opts else None),
-                            label="Jaar toevoegen",
-                        )
+                        ui.select(options, value=(options[0] if options else None), label="Jaar")
                         .props("dense outlined")
-                        .classes("w-40")
+                        .classes("w-32")
                     )
-                    ui.button(
-                        "Toevoegen",
-                        icon="add",
-                        on_click=self._add_excl_year,
-                    ).props("outline dense")
+                    ui.button("Uitsluiten", icon="add", on_click=self._add_excl_year).props("outline")
+                    covid = [y for y in (2020, 2021) if y in self._selectable_years]
+                    if covid:
+                        years = " en ".join(str(y) for y in covid)
+                        ui.button(f"Coronajaren ({years})", on_click=self._add_covid_years).props("flat")
                 ui.label(
-                    "Alleen jaren met zowel tel- als oktoberdata "
-                    f"({self._selectable_years[0]}–{self._selectable_years[-1]}) "
-                    "kunnen worden uitgesloten."
-                ).classes("text-xs opacity-50 mb-4")
+                    f"Je kunt kiezen uit de jaren in je bestanden: {self._selectable_years[0]}–"
+                    f"{self._selectable_years[-1]}."
+                ).classes("text-sm").style(f"color:{theme.MUTED}")
             else:
-                # Geen bruikbaar traindata-bereik bekend (data nog niet
-                # geüpload): geen vrije invoer, zodat er geen jaar buiten de
-                # data gekozen kan worden.
-                self._new_year_input = None
-                with ui.row().classes(
-                    "items-center gap-2 mb-4 px-3 py-2 rounded-lg"
-                ).style(f"background: {theme.INFO}0e; border: 1px solid {theme.INFO}30"):
-                    ui.icon("info").style(f"color: {theme.INFO}; font-size: 16px;")
-                    ui.label(
-                        "Upload eerst tel- en oktoberbestanden; daarna kun je "
-                        "uitsluitingsjaren kiezen binnen de beschikbare data."
-                    ).classes("text-xs").style(f"color: {theme.INFO}")
+                info_banner("Upload eerst je telbestanden en oktober-bestand. Daarna kun je hier jaren kiezen.")
 
-            ui.separator().classes("mb-3")
-            ui.label("Gedetailleerde regels (per jaar, herkomst, examentype of opleiding)").classes(
-                "text-xs font-medium opacity-50 mb-1"
-            )
-            with ui.row().classes("w-full gap-2 no-wrap px-1 mb-1"):
-                for col, w in [
-                    ("Jaar", "grow"),
-                    ("Herkomst", "grow"),
-                    ("Examentype", "grow"),
-                    ("Opleiding", "grow"),
-                    ("", "w-8"),
-                ]:
-                    ui.label(col).classes(f"text-xs font-medium opacity-40 {w}")
-            self._excl_container = ui.column().classes("w-full gap-1")
-            self._render_excl_rows()
-            ui.button("Rij toevoegen", icon="add", on_click=self._add_excl_row).props("flat")
+            with ui.expansion("Preciezer: alleen een herkomst, examentype of opleiding").props(
+                "dense"
+            ).classes("w-full"):
+                with ui.column().classes("w-full gap-2 pt-2"):
+                    self._excl_container = ui.column().classes("w-full gap-2")
+                    self._render_excl_rows()
+                    ui.button("Regel toevoegen", icon="add", on_click=self._add_excl_row).props("outline")
 
     def _runtime_section(self) -> None:
-        ci = self._config.setdefault("cumulative_input", {})
+        source = self._config.setdefault("cumulative_input", {})
         runtime = self._config.setdefault("runtime", {})
-        max_cores = os.cpu_count() or 1
-        cpu_val = self._config.get("runtime", {}).get("cpu_count", None)
-        runtime_label = f"Runtime — {cpu_val} cores" if cpu_val else "Runtime — standaard"
-        with ui.expansion(runtime_label, icon="settings", value=False).classes("w-full mb-3").style(
-            "background: white; border-radius: 10px; overflow: hidden; "
-            "border: 1px solid #e0e0e0; border-left: 4px solid #9e9e9e; "
-            "box-shadow: 0 1px 5px rgba(0,0,0,0.04);"
-        ):
-            ui.label("Verwerkingsopties voor de pipeline.").classes(
-                "text-sm opacity-60 mb-3"
+        cores = os.cpu_count() or 1
+        with _section("Verwerking", "settings", "Alleen nodig bij een afwijkend bronbestand of een gedeelde computer."):
+            self._adv_switch(
+                "Rijen per opleiding en week optellen", source, "aggregate", True, help=HELP["aggregate"]
             )
-            with ui.grid(columns=2).classes("w-full gap-x-8 gap-y-2"):
-                self._adv_switch(
-                    "Aggregeren (cumulatief)",
-                    ci,
-                    "aggregate",
-                    True,
-                    help=HELP["aggregate"],
-                )
-                self._adv_switch(
-                    "Verwijderde rijen weglaten",
-                    ci,
-                    "drop_deleted",
-                    True,
-                    help=HELP["drop_deleted"],
-                )
-            with ui.column().classes("gap-1 mt-2"):
-                current_cpu = runtime.get("cpu_count", None)
-                cpu_inp = (
+            self._adv_switch(
+                "Verwijderde rijen overslaan", source, "drop_deleted", True, help=HELP["drop_deleted"]
+            )
+            if not hosting.is_hosted():
+                cpu = (
                     ui.number(
-                        label="CPU-cores (leeg = automatisch)",
-                        value=current_cpu,
+                        label=f"Rekenkernen (leeg = automatisch, maximaal {cores})",
+                        value=runtime.get("cpu_count"),
                         min=1,
-                        max=max_cores,
+                        max=cores,
                         step=1,
                     )
                     .props("outlined clearable")
-                    .classes("w-full max-w-xs")
+                    .classes("w-full max-w-md")
                 )
-                cpu_inp.tooltip(HELP["cpu_count"])
-                with ui.row().classes("items-center gap-1.5"):
-                    ui.icon("memory").style("color: #aaa; font-size: 14px;")
-                    ui.label(f"{max_cores} cores beschikbaar op deze machine").classes(
-                        "text-xs"
-                    ).style("color: #aaa;")
+                cpu.props["hint"] = HELP["cpu_count"]
 
                 def _on_cpu_change(e) -> None:
-                    val = e.value
-                    if val is None:
+                    if e.value is None:
                         runtime["cpu_count"] = None
                     else:
-                        clamped = max(1, min(int(val), max_cores))
-                        runtime["cpu_count"] = clamped
-                        if int(val) != clamped:
-                            cpu_inp.set_value(clamped)
+                        runtime["cpu_count"] = max(1, min(int(e.value), cores))
+                        if int(e.value) != runtime["cpu_count"]:
+                            cpu.set_value(runtime["cpu_count"])
                     self._mark_dirty()
 
-                cpu_inp.on_value_change(_on_cpu_change)
+                cpu.on_value_change(_on_cpu_change)
 
     def _adv_switch(self, label, target, key, default, *, help=None) -> None:
-        sw = ui.switch(label, value=target.get(key, default))
-        if help:
-            sw.tooltip(help)
+        with ui.column().classes("gap-0"):
+            sw = ui.switch(label, value=target.get(key, default))
+            if help:
+                ui.label(help).classes("text-sm pl-12").style(f"color:{theme.MUTED}")
 
         def _on_change(e) -> None:
             target[key] = e.value
@@ -1446,25 +901,16 @@ class _ConfigView:
             "telbestand", {}
         )
         sep_val = telbestand_cfg.get("separator", ";")
-        with ui.expansion(
-            f"Validatie — telbestand (scheidingsteken: {_separator_name(sep_val)})",
-            icon="fact_check",
-            value=False,
-        ).classes("w-full mb-3").style(
-            f"background: white; border-radius: 10px; overflow: hidden; "
-            f"border: 1px solid {theme.INFO}20; border-left: 4px solid {theme.INFO}; "
-            f"box-shadow: 0 1px 6px rgba(61,104,236,0.08);"
+        with _section(
+            "Controle van je telbestanden",
+            "fact_check",
+            "Voor elke voorspelling controleert de tool je telbestanden. Pas dit aan als jouw "
+            "bestanden een andere vorm hebben, zoals een export uit een database.",
+            state=f"kolommen gescheiden door een {_separator_name(sep_val)}",
         ):
-            ui.label(
-                "Datakwaliteitscontrole vóór de pipeline start. Deze instellingen "
-                "overschrijven de ingebouwde validatiedefaults voor telbestanden — "
-                "handig als je databron een afwijkend formaat levert (bijv. een "
-                "SQL-export i.p.v. het legacy Studielink-formaat)."
-            ).classes("text-sm opacity-60 mb-3")
-
             with ui.row().classes("w-full gap-4 flex-wrap mb-4"):
                 current_sep = telbestand_cfg.get("separator", ";")
-                sep_options = {";": "; (legacy Studielink)", ",": ", (SQL-export)"}
+                sep_options = {";": "Puntkomma (;) van Studielink", ",": "Komma (,) uit een database"}
                 # Het scheidingsteken is vrije tekst in configuration.json — een
                 # afwijkende waarde (niet ';' of ',') tonen we alsnog als optie,
                 # zodat de keuzelijst hem niet stilzwijgend overschrijft.
@@ -1489,8 +935,7 @@ class _ConfigView:
                 col_input = (
                     ui.input(
                         value=telbestand_cfg.get("programme_column", "Groepeernaam"),
-                        label="Programmakolom",
-                        placeholder="bijv. Isatcode",
+                        label="Kolom met de opleiding",
                     )
                     .props("outlined")
                     .classes("w-64")
@@ -1507,7 +952,7 @@ class _ConfigView:
                 title="Toegestane herkomstcodes",
                 help=HELP["validation_herkomst_allowed"],
                 items=telbestand_cfg.setdefault("herkomst_allowed", ["N", "E", "R"]),
-                placeholder="bijv. N",
+                placeholder="Bijvoorbeeld N",
             )
             self._render_string_list_field(
                 title="Verplichte kolommen",
@@ -1520,7 +965,7 @@ class _ConfigView:
                         "Herkomst",
                     ],
                 ),
-                placeholder="bijv. Isatcode",
+                placeholder="Bijvoorbeeld Isatcode",
             )
 
     def _render_string_list_field(
@@ -1531,38 +976,19 @@ class _ConfigView:
         ``items`` is de *levende* lijst uit de configuratie zelf — muteren
         houdt ``self._config`` meteen in sync, zonder aparte write-back stap.
         """
-        with ui.column().classes("w-full gap-1 mb-4"):
-            with ui.row().classes("items-center gap-2 mb-1"):
-                ui.label(title).classes("text-sm font-semibold")
-                count_badge = (
-                    ui.badge(str(len(items)))
-                    .props("color=accent outline")
-                    .classes("text-xs")
-                )
-            chips_container = ui.row().classes("gap-2 flex-wrap mb-2 min-h-8")
+        with ui.column().classes("w-full gap-2"):
+            ui.label(title).classes("text-sm font-semibold")
+            chips_container = ui.row().classes("gap-2")
 
             def _render_chips() -> None:
                 chips_container.clear()
-                count_badge.set_text(str(len(items)))
                 with chips_container:
                     if not items:
-                        ui.label(
-                            "Leeg — gebruikt de ingebouwde standaard."
-                        ).classes("text-sm opacity-40 italic")
+                        ui.label("Leeg: de standaard geldt.").classes("text-sm").style(
+                            f"color:{theme.MUTED}"
+                        )
                     for val in list(items):
-                        with ui.row().classes(
-                            "items-center gap-1 px-3 py-1 rounded-full no-wrap"
-                        ).style(
-                            f"background: {theme.INFO}12; "
-                            f"border: 1px solid {theme.INFO}35;"
-                        ):
-                            ui.label(val).classes("text-sm font-mono")
-                            ui.button(
-                                icon="close",
-                                on_click=lambda _e, v=val: _remove(v),
-                            ).props("flat round dense").style(
-                                f"color: {theme.INFO}; width: 20px; height: 20px;"
-                            )
+                        self._chip(val, lambda _e, v=val: _remove(v))
 
             def _remove(val: str) -> None:
                 if val in items:
@@ -1595,7 +1021,7 @@ class _ConfigView:
                     "dense outline"
                 )
             if help:
-                ui.label(help).classes("text-xs opacity-45 mt-1")
+                ui.label(help).classes("text-sm").style(f"color:{theme.MUTED}")
 
     # ─── Dynamische tabellen ──────────────────────────────────────────────────
 
@@ -1603,9 +1029,9 @@ class _ConfigView:
         self._nf_container.clear()
         with self._nf_container:
             if not self._nf_rows:
-                ui.label("Nog geen opleidingen met numerus fixus ingesteld.").classes(
-                    "text-sm opacity-40 italic py-1"
-                )
+                ui.label("Nog geen opleidingen.").classes(
+                    "text-sm"
+                ).style(f"color:{theme.MUTED}")
                 return
             for row in self._nf_rows:
                 with ui.row().classes("w-full items-center gap-2 no-wrap"):
@@ -1618,12 +1044,11 @@ class _ConfigView:
                             options=key_opts,
                             value=key_val or None,
                             with_input=True,
-                            label="Programmasleutel (isatcode)",
+                            label="Opleiding",
                         )
                         .props("dense outlined new-value-mode=add-unique")
                         .classes("grow")
                     )
-                    key_in.tooltip(HELP["numerus_fixus"])
                     key_in.on_value_change(
                         lambda e, r=row: (
                             r.update(key=filtering_io.isatcode_str(e.value)),
@@ -1631,7 +1056,7 @@ class _ConfigView:
                         )
                     )
                     val_in = (
-                        ui.number(value=row["value"], placeholder="Max. plaatsen")
+                        ui.number(value=row["value"], label="Plaatsen")
                         .props("dense outlined")
                         .classes("w-36")
                     )
@@ -1641,7 +1066,7 @@ class _ConfigView:
                     ui.button(
                         icon="delete",
                         on_click=lambda r=row: self._remove_nf_row(r),
-                    ).props("flat round color=negative")
+                    ).props('flat round color=dark aria-label="Verwijderen"')
 
     def _add_nf_row(self) -> None:
         self._nf_rows.append({"key": "", "value": 0})
@@ -1659,15 +1084,16 @@ class _ConfigView:
         self._excl_container.clear()
         with self._excl_container:
             if not self._excl_rows:
-                ui.label("Nog geen uitsluitingsregels.").classes(
-                    "text-sm opacity-40 italic py-1"
-                )
+                ui.label("Nog geen regels.").classes(
+                    "text-sm"
+                ).style(f"color:{theme.MUTED}")
                 return
             for row in self._excl_rows:
                 with ui.row().classes("w-full items-center gap-2 no-wrap"):
                     for field in self._EXCL_FIELDS:
                         inp = (
                             ui.input(
+                                {"year": "Jaar"}.get(field, field.capitalize()),
                                 value=str(row.get(field, "")),
                                 placeholder=_EXCL_PLACEHOLDERS.get(field, field),
                             )
@@ -1684,7 +1110,7 @@ class _ConfigView:
                     ui.button(
                         icon="delete",
                         on_click=lambda r=row: self._remove_excl_row(r),
-                    ).props("flat round color=negative")
+                    ).props('flat round color=dark aria-label="Verwijderen"')
 
     def _add_excl_row(self) -> None:
         self._excl_rows.append({})
@@ -1699,136 +1125,36 @@ class _ConfigView:
     # ─── JSON-tabblad ────────────────────────────────────────────────────────
 
     def _build_json(self) -> None:
-        ui.add_head_html(
-            '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/jsoneditor@10'
-            '/dist/jsoneditor.min.css">\n'
-            '<script src="https://cdn.jsdelivr.net/npm/jsoneditor@10'
-            '/dist/jsoneditor.min.js"></script>\n'
-            + f"""<style>
-#sp-json-ed {{height:560px}}
-.jsoneditor {{border:none !important;border-radius:10px !important;overflow:hidden;
-    box-shadow:0 0 0 1px #e0e0e0}}
-.jsoneditor-menu {{background:{theme.PRIMARY} !important;
-    border-bottom:2px solid {theme.ACCENT}44 !important}}
-.jsoneditor-menu button {{color:rgba(255,255,255,.75) !important;
-    border-radius:5px !important;transition:background .15s}}
-.jsoneditor-menu button:hover {{background:rgba(255,255,255,.1) !important}}
-.jsoneditor-menu button.jsoneditor-selected {{background:{theme.ACCENT} !important;
-    color:#fff !important}}
-.jsoneditor-navigation-bar {{background:#f8f9ff !important;
-    border-bottom:1px solid #eaecf5 !important;
-    font-size:11.5px !important;color:#5a607a !important}}
-.jsoneditor-statusbar {{background:#f8f9ff !important;
-    border-top:1px solid #eaecf5 !important;
-    font-size:11px !important;color:#9da3bb !important}}
-.jsoneditor-field {{color:#1a2030 !important;font-weight:500}}
-.jsoneditor-value.jsoneditor-string {{color:{theme.NPULS_GREEN} !important}}
-.jsoneditor-value.jsoneditor-number {{color:{theme.ACCENT} !important;font-weight:600}}
-.jsoneditor-value.jsoneditor-boolean {{color:{theme.SECONDARY} !important;font-weight:600}}
-.jsoneditor-value.jsoneditor-null {{color:#aab !important;font-style:italic}}
-.jsoneditor-search input {{border-radius:4px !important;
-    border:1px solid rgba(255,255,255,.25) !important;
-    background:rgba(255,255,255,.1) !important;color:#fff !important;
-    padding:2px 7px !important}}
-.jsoneditor-search input::placeholder {{color:rgba(255,255,255,.4) !important}}
-.jsoneditor-search .jsoneditor-results {{color:rgba(255,255,255,.6) !important}}
-</style>"""
+        ui.label(
+            "Het hele configuratiebestand, ook de onderdelen die niet op de andere tabbladen "
+            "staan. Hier bewaar je zelf, met de knop onderaan."
+        ).classes("text-sm").style("max-width:75ch")
+        self._json_text: dict = {"content": {"json": self._config}, "errors": None}
+
+        def _on_change(e) -> None:
+            self._json_text = {"content": e.content, "errors": e.errors}
+
+        self._json_editor = (
+            ui.json_editor({"content": {"json": self._config}}, on_change=_on_change)
+            .classes("w-full")
+            .style("height:560px")
         )
+        self._json_save_error = ui.column().classes("w-full gap-1")
+        ui.button("JSON opslaan", icon="save", on_click=self._save_json_tab).props("outline")
 
-        with ui.row().classes("items-center gap-3 mb-4 px-4 py-3 rounded-xl").style(
-            "background: #1a1a1a08; border: 1px solid #1a1a1a18;"
-        ):
-            ui.icon("data_object").classes("text-xl opacity-40")
-            with ui.column().classes("gap-0 grow"):
-                ui.label("JSON-editor").classes("font-medium text-sm")
-                ui.label(
-                    "Bewerk de volledige configuratie rechtstreeks — ook secties "
-                    "zonder eigen formulierkaart (bijv. model_features, columns, "
-                    "cumulative_input). Klik ▶ om secties open/dicht te klappen. "
-                    "Wijzigingen in de tabbladen Basis en Geavanceerd verschijnen "
-                    "pas hier zodra je die kant op navigeert (of de pagina "
-                    "herlaadt) — schrijf dus niet in beide tabbladen tegelijk."
-                ).classes("text-sm opacity-50")
+    def _save_json_tab(self) -> None:
+        """Controleer de inhoud van de JSON-editor en schrijf die naar schijf.
 
-        with ui.row().classes("items-center gap-2 mb-3"):
-            ui.icon("folder_open").style("color: #bbb; font-size: 14px;")
-            ui.label(self._path).classes("text-xs font-mono opacity-40 break-all")
-
-        ui.html('<div id="sp-json-ed"></div>')
-
-        self._json_save_error = ui.column().classes("w-full items-end gap-1 mt-3")
-        with ui.row().classes("w-full justify-end mt-2"):
-            ui.button(
-                "Opslaan vanuit JSON", icon="save", on_click=self._save_json_tab
-            ).props("unelevated color=accent")
-
-        self._run_json_editor_init()
-
-    def _run_json_editor_init(self) -> None:
-        config_json = json.dumps(self._config, ensure_ascii=False)
-        ui.run_javascript(
-            f"""
-            (function tryInit(n) {{
-                const el = document.getElementById('sp-json-ed');
-                if (!el || typeof JSONEditor === 'undefined') {{
-                    if (n > 0) {{ setTimeout(() => tryInit(n - 1), 150); return; }}
-                    if (el) el.innerHTML =
-                        '<p style="color:#c0392b;padding:16px;font-size:13px">'
-                        + '&#9888; JSONEditor kon niet worden geladen'
-                        + ' &#x2014; controleer je internetverbinding.</p>';
-                    return;
-                }}
-                if (window.__spJE) {{ try {{ window.__spJE.destroy(); }} catch (_) {{}} }}
-                window.__spJE = new JSONEditor(el, {{
-                    mode: 'tree',
-                    modes: ['tree', 'code'],
-                    mainMenuBar: true,
-                    navigationBar: true,
-                    statusBar: true,
-                    search: true,
-                    enableSort: false,
-                    enableTransform: false,
-                    onError: function (e) {{ console.error('JSONEditor:', e); }},
-                }});
-                window.__spJE.set({config_json});
-                window.__spJE.expandAll();
-            }})(15);
-            """
-        )
-
-    async def _save_json_tab(self) -> None:
-        """Lees de JSON-editor uit, valideer en schrijf naar ``configuration.json``.
-
-        De editor leeft alleen client-side (JSONEditor is een JS-widget), dus
-        de inhoud moet via ``run_javascript`` worden opgehaald. Bij succes
-        herladen we de pagina zodat alle tabbladen (Basis/Geavanceerd) de
-        nieuw opgeslagen waarden tonen in plaats van hun oude in-memory state.
+        Daarna herlaadt de pagina, zodat Basis en Geavanceerd de nieuwe waarden tonen.
         """
         self._json_save_error.clear()
+        content = self._json_text["content"] or {}
         try:
-            raw = await ui.run_javascript(
-                "try { return JSON.stringify(window.__spJE.get()); } "
-                "catch (e) { return '__SP_JSON_ERROR__:' + e.message; }",
-                timeout=5.0,
-            )
-        except TimeoutError:
-            ui.notify(
-                "JSON-editor reageert niet — herlaad de pagina en probeer opnieuw.",
-                type="negative",
-            )
-            return
-
-        if raw is None:
-            ui.notify("JSON-editor is nog niet geladen.", type="warning")
-            return
-        if isinstance(raw, str) and raw.startswith("__SP_JSON_ERROR__:"):
-            self._show_json_error(f"Ongeldige JSON: {raw.removeprefix('__SP_JSON_ERROR__:')}")
-            return
-
-        try:
+            # De editor geeft in de tekstweergave tekst terug, anders een object.
+            raw = content["text"] if "text" in content else json.dumps(content.get("json"))
             parsed = config_io.parse_json(raw)
         except (json.JSONDecodeError, ValueError) as exc:
-            self._show_json_error(f"Ongeldige JSON: {exc}")
+            self._show_json_error(f"Dit is geen geldige JSON: {exc}")
             return
 
         errors = config_io.validate_config(parsed)
@@ -1837,6 +1163,8 @@ class _ConfigView:
                 self._show_json_error(err)
             return
 
+        # Een geplande automatische opslag van een ander tabblad mag dit niet overschrijven.
+        self._dirty_gen += 1
         try:
             config_io.save_config(self._path, parsed)
         except OSError as exc:
@@ -1844,33 +1172,14 @@ class _ConfigView:
             return
 
         STATE.config_saved = True
-        ui.notify("Configuratie opgeslagen vanuit JSON.", type="positive")
+        ui.notify("Opgeslagen.", type="positive")
         ui.navigate.reload()
 
     def _show_json_error(self, message: str) -> None:
         with self._json_save_error:
-            with ui.row().classes("items-center gap-1"):
-                ui.icon("error").style(f"color: {theme.NEGATIVE}; font-size: 16px;")
-                ui.label(message).classes("text-sm").style(f"color: {theme.NEGATIVE}")
+            ui.label(message).classes("sp-error")
 
     # ─── Validatie & opslaan ──────────────────────────────────────────────────
-
-    def _validate_ensemble(self) -> bool:
-        self._ensemble_error.clear()
-        errors = config_io.validate_ensemble_weights(
-            self._config.get("ensemble_weights", {})
-        )
-        if errors:
-            with self._ensemble_error:
-                for err in errors:
-                    with ui.row().classes("items-center gap-1"):
-                        ui.icon("error").style(
-                            f"color: {theme.NEGATIVE}; font-size: 16px;"
-                        )
-                        ui.label(err).classes("text-sm").style(
-                            f"color: {theme.NEGATIVE}"
-                        )
-        return not errors
 
     def _sync_dynamic_into_config(self) -> None:
         self._config["numerus_fixus"] = {
@@ -1901,11 +1210,7 @@ class _ConfigView:
         errors = config_io.validate_config(self._config)
         if errors:
             if notify:
-                self._validate_ensemble()
-                ui.notify(
-                    "Kan niet opslaan: los eerst de validatiefouten op.",
-                    type="negative",
-                )
+                ui.notify("Nog niet opgeslagen. " + " ".join(errors), type="negative")
             return False
         filter_errors = filtering_io.validate_filtering(self._filtering_data)
         if filter_errors:
@@ -1934,8 +1239,8 @@ class _ConfigView:
         # Expliciete opslag: luid (toont eventuele validatiefouten). Invalideer
         # een eventueel geplande auto-save zodat die niet dubbel schrijft.
         self._dirty_gen += 1
-        self._save(notify=True)
-        ui.navigate.to(nav.next_route("/config"))
+        if self._save(notify=True):
+            ui.navigate.to(nav.next_route("/config"))
 
     def _mark_dirty(self) -> None:
         """Markeer de config als gewijzigd en plan een stille, debounced auto-save.

@@ -38,6 +38,7 @@ from studentprognose.utils.weeks import week_sort_key
 ALL_YEARS = "alle"
 APPLICANTS = "Gewogen vooraanmelders"
 FORECAST = "Voorspelde vooraanmelders"
+CWF_LABEL = "cwf_betrouwbaarheid"
 ENSEMBLE_COLUMNS = (
     "Weighted_ensemble_prediction",
     "Average_ensemble_prediction",
@@ -78,16 +79,15 @@ PAGES: dict[str, dict] = {
         "backtest": "-d i",
     },
     "cwf": {
-        "title": "CWF-model",
-        "nav": "CWF",
-        "question": "Hoe goed voorspelt het CWF-model de instroom, en hoe zeker is elke prognose?",
+        "title": "Prognose per opleiding",
+        "nav": "Per opleiding",
+        "question": "Hoeveel studenten verwacht het model, en hoe zeker is dat?",
         "trend": {
             "title": "Verloop per opleiding",
-            "yTitle": "Gewogen vooraanmelders",
-            "lede": "Gewogen vooraanmelders per week. Grijs zijn eerdere jaren, de donkere lijn is het "
-            "voorspeljaar tot de voorspelweek. Rechts: werkelijke instroom (★) en de "
-            "CWF-prognose (◆).",
-            "current": "t/m voorspelweek",
+            "yTitle": "Aanmeldingen",
+            "lede": "Aanmeldingen per week. Grijs zijn eerdere jaren, de donkere lijn is dit jaar tot de "
+            "gekozen week. Rechts: de werkelijke instroom (★) en de prognose (◆).",
+            "current": "tot nu toe",
             "forecast": "",
         },
         "backtest": "-d cwf",
@@ -95,7 +95,7 @@ PAGES: dict[str, dict] = {
     "final": {
         "title": "Eindoverzicht",
         "nav": "Eindoverzicht",
-        "question": "Wat is de prognose, en hoeveel vertrouwen verdient die?",
+        "question": "Hoeveel eerstejaars verwacht het model, en hoe zeker is dat?",
         "trend": None,
         "backtest": "-d b",
     },
@@ -266,6 +266,40 @@ def _current_frame(
     return cur
 
 
+def _cwf_labels(
+    data: pd.DataFrame, prediction_year: int, predict_week: int | None, by_origin: bool = False
+) -> dict[tuple, str]:
+    """CWF-label (Groen/Oranje/Rood) per opleiding × examentype, en eventueel herkomst.
+
+    Het model geeft een label per herkomstgroep. Voor de hele opleiding geldt het
+    label van de groep met de meeste verwachte studenten: die groep bepaalt het
+    grootste deel van de prognose.
+    """
+    if any(c not in data.columns for c in ("Prognose_cwf", CWF_LABEL)):
+        return {}
+    rows = data[data["Prognose_cwf"].notna() & data[CWF_LABEL].notna()]
+    rows = rows[rows[mp.YEAR] == int(prediction_year)]
+    if predict_week is not None:
+        rows = rows[rows[mp.WEEK] == int(predict_week)]
+    keys = [mp.PROGRAMME, mp.EXAM_TYPE, *([mp.ORIGIN] if by_origin else [])]
+    rows = rows.sort_values("Prognose_cwf", ascending=False, kind="stable").drop_duplicates(keys)
+    return {
+        tuple(str(v) for v in key): str(label)
+        for key, label in zip(rows[keys].itertuples(index=False), rows[CWF_LABEL])
+    }
+
+
+def _add_labels(
+    current: pd.DataFrame, labels: dict[tuple, str], by_origin: bool = False
+) -> None:
+    """Zet het CWF-label als kolom in ``current`` (op zijn plaats)."""
+    keys = [mp.PROGRAMME, mp.EXAM_TYPE, *([mp.ORIGIN] if by_origin else [])]
+    current[CWF_LABEL] = [
+        labels.get(tuple(str(v) for v in key))
+        for key in current[keys].itertuples(index=False)
+    ]
+
+
 def _current_payload(current: pd.DataFrame, models: list[str], nf: set[str]) -> dict:
     """Prognose, realisatie vorig jaar (en dit jaar, indien bekend) per opleiding."""
     return {
@@ -274,6 +308,7 @@ def _current_payload(current: pd.DataFrame, models: list[str], nf: set[str]) -> 
             "prev": r[mp.NAIVE],
             "f": r["Faculteit"],
             "nf": str(r[mp.PROGRAMME]) in nf,
+            **({"l": r[CWF_LABEL]} if isinstance(r.get(CWF_LABEL), str) else {}),
             "m": {m: r[m] for m in models if m in r},
             # Realisatie en vorig jaar van precies de herkomstgroepen die dit model
             # voorspelt; daartegen worden fout en verschil van zijn prognose gemeten.
@@ -836,6 +871,16 @@ def build_payload(
             )
         )
 
+    labels = _cwf_labels(data, prediction_year, predict_week)
+    if labels:
+        _add_labels(current, labels)
+        if origin_current is not None:
+            _add_labels(
+                origin_current,
+                _cwf_labels(data, prediction_year, predict_week, by_origin=True),
+                by_origin=True,
+            )
+
     if track in ("cumulative", "cwf"):
         curves, value, source = (
             _applicant_curves(data_cumulative),
@@ -878,6 +923,7 @@ def build_payload(
             "within": mp.WITHIN_THRESHOLD,
             "sizeLabels": mp.SIZE_LABELS,
             "origins": origins,
+            "cwfLabels": bool(labels),
             "trust": {
                 "high": mp.TRUST_HIGH,
                 "medium": mp.TRUST_MEDIUM,

@@ -311,11 +311,10 @@ def consent_toggle(active: str) -> None:
     # niet nóg eens als klik van de gebruiker worden verwerkt.
     syncing = {"on": False}
 
-    with ui.row().classes("w-full items-center no-wrap gap-1 px-3"):
-        ui.icon("bug_report").style("color: #9e9e9e; font-size: 18px;")
+    with ui.row().classes("w-full items-center justify-between no-wrap gap-0 pl-3 pr-1"):
         switch = ui.switch(
             "Foutmeldingen delen", value=current_choice(path, user_settings())
-        ).props("dense color=accent").classes("text-sm").style("color: #757575;")
+        ).props("dense color=accent").classes("text-sm whitespace-nowrap").style(f"color: {theme.MUTED};")
 
         def _set_switch(choice: bool) -> None:
             syncing["on"] = True
