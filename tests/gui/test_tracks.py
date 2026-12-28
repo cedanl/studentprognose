@@ -24,7 +24,7 @@ def test_all_tracks_present():
 def test_dataset_tooltip_default_lists_all_and_hint():
     tip = tracks.dataset_tooltip()
     lines = tip.splitlines()
-    # Vier sporen + één hint-regel (Beide zit erin).
+    # Vier sporen + één hint-regel (CWF zit erin).
     assert len(lines) == len(tracks.TRACKS) + 1
     for t in tracks.TRACKS:
         assert any(line.startswith(f"{t.label}: ") for line in lines)
@@ -39,8 +39,8 @@ def test_dataset_tooltip_subset_without_recommended_has_no_hint():
 
 
 def test_dataset_tooltip_subset_with_recommended_appends_hint():
-    tip = tracks.dataset_tooltip(["Beide"])
+    tip = tracks.dataset_tooltip(["CWF"])
     lines = tip.splitlines()
     assert len(lines) == 2
-    assert lines[0].startswith("Beide: ")
+    assert lines[0].startswith("CWF: ")
     assert lines[-1] == f"Niet zeker? Kies '{tracks.RECOMMENDED}'."

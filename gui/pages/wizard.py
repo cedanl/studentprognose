@@ -189,14 +189,13 @@ _STATUS_VISUAL: dict[FileStatus, tuple[str, str, str]] = {
 
 # Beschikbare pipeline-modi met bijbehorende metadata. De eerste is de
 # aanbevolen hoofdkeuze (CWF); de rest is legacy en wordt gedempt getoond (#328).
-# Tuple: (key, label, icon, cli_flag, beschrijving, aanbevolen)
-_MODE_OPTS: list[tuple[str, str, str, str, str, bool]] = [
-    ("cwf",        "CWF",         "verified",  "-d cwf",
-     "Alleen telbestanden. Prognose met predictie-interval en betrouwbaarheidslabel "
+# Tuple: (key, label, icon, beschrijving, aanbevolen)
+_MODE_OPTS: list[tuple[str, str, str, str, bool]] = [
+    ("cwf",        "CWF",         "verified",  "Alleen telbestanden. Prognose met predictie-interval en betrouwbaarheidslabel "
      "per opleiding.", True),
-    ("cumulative", "Cumulatief",  "bar_chart", "-d cumulative", "Alleen telbestanden",       False),
-    ("individual", "Individueel", "person",    "-d individual", "Alleen aanmelddata",         False),
-    ("both",       "Beide",       "bolt",      "-d both",       "Telbestanden + aanmelddata", False),
+    ("cumulative", "Cumulatief",  "bar_chart", "Alleen telbestanden",       False),
+    ("individual", "Individueel", "person",    "Alleen aanmelddata",         False),
+    ("both",       "Beide",       "bolt",      "Telbestanden + aanmelddata", False),
 ]
 
 #: Modus waarmee de wizard opent als er nog niets gekozen is.
@@ -250,7 +249,7 @@ def _coverage_html(cov: TelCoverage) -> str:
     max_yw = max(all_present)
 
     n_gaps = len(cov.gaps)
-    gap_color = theme.WARNING if n_gaps else theme.POSITIVE
+    gap_color = theme.WARNING_TEXT if n_gaps else theme.POSITIVE
     gap_label = (
         f"⚠ {n_gaps} {'gat' if n_gaps == 1 else 'gaten'}"
         if n_gaps
@@ -320,7 +319,7 @@ def _coverage_html(cov: TelCoverage) -> str:
         gaps_html = (
             f'<div style="margin-top:8px;padding-top:8px;'
             f'border-top:1px solid #efefef;'
-            f'font-size:11px;color:{theme.WARNING};'
+            f'font-size:11px;color:{theme.WARNING_TEXT};'
             f'display:flex;align-items:flex-start;gap:6px;">'
             f'<span style="flex-shrink:0;font-weight:500;">Gaten:</span>'
             f'<span style="word-break:break-all;line-height:1.5;">{text}</span>'
@@ -720,15 +719,15 @@ class _UploadZone:
                     ui.label("Uploaden via:").classes("text-xs opacity-50")
                     self._btn_files = (
                         ui.button("Bestanden", icon="upload_file",
-                                  on_click=lambda: self._switch_mode(False))
+                                  color=None, on_click=lambda: self._switch_mode(False))
                         .props("dense no-caps size=sm flat")
-                        .style(f"background:{theme.ACCENT};color:white;border-radius:4px;")
+                        .classes("sp-seg is-on")
                     )
                     self._btn_folder = (
                         ui.button("Map", icon="folder_open",
-                                  on_click=lambda: self._switch_mode(True))
+                                  color=None, on_click=lambda: self._switch_mode(True))
                         .props("dense no-caps size=sm flat")
-                        .style("background:#f0f0f0;color:#888;border-radius:4px;")
+                        .classes("sp-seg")
                     )
 
             # Hint-tekst (bestandsmodus)
@@ -765,9 +764,9 @@ class _UploadZone:
                         type="negative",
                     ),
                 )
-                .props(f"flat color=grey-3 text-color=grey-9 accept='{accept}'")
+                .props(f"flat color=blue-1 text-color=grey-9 accept='{accept}'")
                 .classes("w-full sp-upload")
-                .style("border:2px dashed #d0d0d0;border-radius:6px;min-height:72px;")
+                .style("min-height:72px;")
             )
 
             # Mapuploader: volledig native HTML input (buiten Quasar zodat
@@ -875,10 +874,11 @@ async function _spfu{uid}(inp) {{
             self._hint_label.set_visibility(not folder_mode)
         if self._folder_hint_label:
             self._folder_hint_label.set_visibility(folder_mode)
-        active = f"background:{theme.ACCENT};color:white;border-radius:4px;"
-        inactive = "background:#f5f5f5;color:#888;border-radius:4px;"
-        self._btn_files.style(replace=inactive if folder_mode else active)
-        self._btn_folder.style(replace=active if folder_mode else inactive)
+        on, off = self._btn_files, self._btn_folder
+        if folder_mode:
+            on, off = off, on
+        on.classes(add="is-on")
+        off.classes(remove="is-on")
         if folder_mode:
             # Schrijf de huidige project_dir in een data-attribuut zodat de
             # JavaScript fetch-handler het kan ophalen zonder extra roundtrip.
@@ -1129,7 +1129,7 @@ async function _spfu{uid}(inp) {{
                                 "text-xs flex-none mt-0.5 opacity-40"
                             )
                             ui.label(msg).classes("text-xs leading-snug").style(
-                                f"color: {theme.WARNING}"
+                                f"color: {theme.WARNING_TEXT}"
                             )
 
 
@@ -1187,7 +1187,7 @@ def _build_column_mapper(
     ):
         # ── Header ─────────────────────────────────────────────────────────
         with ui.row().classes("items-center gap-2 mb-1"):
-            ui.icon("link").classes("text-xl").style(f"color: {theme.WARNING}")
+            ui.icon("link").classes("text-xl").style(f"color: {theme.WARNING_TEXT}")
             ui.label(f"Kolomnamen koppelen — {title}").classes("font-semibold text-sm")
         ui.label(
             "De volgende verwachte kolommen zijn niet gevonden in jouw bestand. "
@@ -1449,11 +1449,11 @@ class _WizardView:
 
             self._mode_cards: dict[str, ui.card] = {}
             self._mode_icons: dict[str, ui.icon] = {}
-            main_opts = [o for o in _MODE_OPTS if o[5]]
-            legacy_opts = [o for o in _MODE_OPTS if not o[5]]
+            main_opts = [o for o in _MODE_OPTS if o[4]]
+            legacy_opts = [o for o in _MODE_OPTS if not o[4]]
 
             # Hoofdkeuze: één brede, opvallende CWF-kaart.
-            for key, label, icon, cli_flag, desc, _rec in main_opts:
+            for key, label, icon, desc, _rec in main_opts:
                 with (
                     ui.card()
                     .classes("w-full cursor-pointer px-5 py-4 mb-3")
@@ -1470,10 +1470,9 @@ class _WizardView:
                         with ui.column().classes("gap-0.5 grow"):
                             with ui.row().classes("items-center gap-2 flex-wrap"):
                                 ui.label(label).classes("text-base font-semibold")
-                                ui.badge("★ Aanbevolen").props("color=accent").classes(
+                                ui.badge("Aanbevolen").props("color=accent").classes(
                                     "text-xs px-2"
                                 )
-                                ui.label(cli_flag).classes("text-xs font-mono opacity-40")
                             ui.label(desc).classes("text-sm opacity-70")
                 self._mode_cards[key] = card
 
@@ -1484,14 +1483,14 @@ class _WizardView:
                     "Legacy-modi — alleen nodig om met eerdere prognoses te vergelijken"
                 ).classes("text-xs").style(f"color: {_LEGACY_GREY}")
             with ui.row().classes("w-full gap-3 mb-5"):
-                for key, label, icon, cli_flag, desc, _rec in legacy_opts:
+                for key, label, icon, desc, _rec in legacy_opts:
                     with (
                         ui.card()
                         .classes("flex-1 cursor-pointer py-2")
                         .style(_mode_card_style(False, False))
                     ) as card:
                         card.on("click", lambda k=key: self._select_mode(k))
-                        with ui.column().classes("items-center text-center gap-0.5"):
+                        with ui.column().classes("w-full items-center text-center gap-0.5"):
                             self._mode_icons[key] = ui.icon(icon).classes("text-xl").style(
                                 f"color: {_LEGACY_GREY}"
                             )
@@ -1500,7 +1499,6 @@ class _WizardView:
                                 ui.badge("Legacy").props("color=grey-6 outline").classes(
                                     "text-xs"
                                 )
-                            ui.label(cli_flag).classes("text-xs font-mono opacity-40")
                             ui.label(desc).classes("text-xs opacity-60")
                     self._mode_cards[key] = card
 

@@ -7,6 +7,7 @@ animatie en een verstreken/geschatte tijdweergave.
 
 from __future__ import annotations
 
+import re
 import time
 
 from nicegui import ui
@@ -19,9 +20,12 @@ _PHASES: list[tuple[str, float, str]] = [
     ("Data laden", 0.22, "Loading data"),
     ("Voorbereiden", 0.42, "Preprocessing"),
     ("Voorspellen", 0.64, "Predicting first-years"),
-    ("Nabewerking", 0.88, "Postprocessing"),
-    ("Opslaan", 0.97, "Saving output"),
+    ("Opslaan", 0.85, "Saving output"),
+    ("Dashboards maken", 0.97, "Generating dashboards"),
 ]
+
+#: Voortgangsregel van de pipeline per voorspelmoment (jaar-week).
+_MOMENT = re.compile(r"Predicting first-years: (\d{4})-(\d{1,2})")
 
 _CREEP_PER_TICK = 0.0007  # kruipsnelheid per 200ms-tick (~0.35%/s)
 _EASE_RUNNING = 0.22  # ease-factor tijdens run
@@ -39,9 +43,9 @@ def _fmt(seconds: float) -> str:
 _PULSE_CSS = """
 <style>
 @keyframes _sp_pulse {
-  0%   { box-shadow: 0 0 0 0   rgba(221,120,75,.50); }
-  65%  { box-shadow: 0 0 0 7px rgba(221,120,75,.00); }
-  100% { box-shadow: 0 0 0 0   rgba(221,120,75,.00); }
+  0%   { box-shadow: 0 0 0 0   rgba(61,104,236,.50); }
+  65%  { box-shadow: 0 0 0 7px rgba(61,104,236,.00); }
+  100% { box-shadow: 0 0 0 0   rgba(61,104,236,.00); }
 }
 ._sp_dot_active { animation: _sp_pulse 1.6s ease-out infinite; }
 </style>
@@ -94,6 +98,7 @@ class ProgressCard:
         self._phase_lbl.style(f"color:{theme.ACCENT}; font-weight:600")
         self._step_lbl.set_text("")
         self._timer_lbl.set_text("")
+        self._moments.clear()
         self._apply_bar(0.0)
         self._render_stepper()
 
@@ -103,6 +108,9 @@ class ProgressCard:
 
     def on_line(self, line: str) -> None:
         """Verwerk één logregel en spring naar de bijbehorende fase."""
+        moment = _MOMENT.search(line)
+        if moment:
+            self._add_moment(int(moment[1]), int(moment[2]))
         for i, (label, target, marker) in enumerate(_PHASES):
             if marker in line and i > self._phase_idx:
                 self._phase_idx = i
@@ -111,6 +119,11 @@ class ProgressCard:
                 self._step_lbl.set_text(f"Stap {i + 1} van {len(_PHASES)}")
                 self._render_stepper()
                 break
+
+    def _add_moment(self, year: int, week: int) -> None:
+        """Laat zien welke week nu wordt voorspeld; de vorige zijn dan klaar."""
+        with self._moments:
+            ui.label(f"{year} · week {week}").classes("sp-pill Groen")
 
     def complete(self, *, success: bool, stopped: bool = False) -> None:
         """Markeer de run als afgerond.
@@ -160,9 +173,12 @@ class ProgressCard:
             ):
                 self._bar_el = ui.element("div").style(
                     f"height:100%; width:0%; border-radius:9999px; "
-                    f"background:linear-gradient(90deg,{theme.ACCENT},{theme.SECONDARY}); "
+                    f"background:linear-gradient(90deg,{theme.PRIMARY},{theme.PRIMARY}); "
                     "transition:width 0.35s ease-out"
                 )
+
+            # Welke weken al aan de beurt zijn geweest
+            self._moments = ui.row().classes("gap-1.5 w-full")
 
             # Onderschrift: fase + stapnummer links, timer rechts
             with ui.row().classes("w-full items-center justify-between gap-2"):
@@ -188,11 +204,11 @@ class ProgressCard:
     def _apply_bar(self, value: float) -> None:
         pct = value * 100
         if self._success is True:
-            gradient = f"linear-gradient(90deg,{theme.POSITIVE},{theme.NPULS_BLUE})"
+            gradient = f"linear-gradient(90deg,{theme.POSITIVE},{theme.POSITIVE})"
         elif self._success is False:
             gradient = f"linear-gradient(90deg,{theme.NEGATIVE},{theme.NEGATIVE}cc)"
         else:
-            gradient = f"linear-gradient(90deg,{theme.ACCENT},{theme.SECONDARY})"
+            gradient = f"linear-gradient(90deg,{theme.PRIMARY},{theme.PRIMARY})"
         self._bar_el.style(
             f"height:100%; width:{pct:.1f}%; border-radius:9999px; "
             f"background:{gradient}; transition:width 0.35s ease-out"

@@ -68,8 +68,8 @@ def error_banner(message: str, hint: str | None = None) -> None:
     """
     with (
         ui.card()
-        .classes("w-full border-l-4")
-        .style(f"border-color: {theme.NEGATIVE}; background: #fdecea")
+        .classes("w-full")
+        .style(f"border:0; background: #FBE9E7")
     ):
         with ui.row().classes("items-start gap-2 no-wrap"):
             ui.icon("error").style(f"color: {theme.NEGATIVE}").classes("text-xl mt-1")
@@ -88,8 +88,8 @@ def warning_banner(message: str, details: list[str] | None = None) -> None:
     """
     with (
         ui.card()
-        .classes("w-full border-l-4")
-        .style(f"border-color: {theme.WARNING}; background: #fff4e5"),
+        .classes("w-full")
+        .style(f"border:0; background: {theme.TINT_YELLOW}"),
         ui.row().classes("items-start gap-2 no-wrap"),
     ):
         ui.icon("warning").style(f"color: {theme.WARNING}").classes("text-xl mt-1")
@@ -103,8 +103,8 @@ def info_banner(message: str) -> None:
     """Render een neutrale informatiebanner."""
     with (
         ui.card()
-        .classes("w-full border-l-4")
-        .style(f"border-color: {theme.INFO}; background: #e8f4fb")
+        .classes("w-full")
+        .style(f"border:0; background: {theme.TINT_BLUE}")
     ):
         with ui.row().classes("items-center gap-2 no-wrap"):
             ui.icon("info").style(f"color: {theme.INFO}").classes("text-xl")
@@ -113,6 +113,7 @@ def info_banner(message: str) -> None:
 
 def section_title(text: str, subtitle: str | None = None) -> None:
     """Render een consistente sectiekop."""
-    ui.label(text).classes("text-lg font-medium mt-2")
-    if subtitle:
-        ui.label(subtitle).classes("text-sm opacity-60 -mt-1")
+    with ui.column().classes("gap-1 mt-2"):
+        ui.label(text).classes("text-2xl font-bold").style("letter-spacing:-.02em")
+        if subtitle:
+            ui.label(subtitle).classes("text-sm").style(f"color:{theme.MUTED}")

@@ -341,7 +341,7 @@ class _ConfigView:
                 with ui.column().classes("gap-1 grow"):
                     with ui.row().classes("items-center gap-2 flex-wrap"):
                         ui.label("Jouw instelling").classes("text-base font-medium")
-                        ui.badge("Essentieel").props("color=orange-8").classes("text-xs px-2")
+                        ui.badge("Essentieel").props("color=primary").classes("text-xs px-2")
                     ui.label(
                         "Kies je universiteit of hogeschool. De prognose gebruikt dan "
                         "alleen de teldata van die instelling."
@@ -382,13 +382,13 @@ class _ConfigView:
                             "Kies er hierboven één; tot dan blijven deze "
                             "instellingen ongewijzigd staan."
                         ).classes("text-xs font-medium mt-1").style(
-                            f"color: {theme.WARNING}"
+                            f"color: {theme.WARNING_TEXT}"
                         )
 
                     self._inst_empty_hint = ui.label(
                         "Nog geen instelling gekozen: de prognose telt nu alle "
                         "instellingen in je telbestanden bij elkaar op."
-                    ).classes("text-xs font-medium mt-1").style(f"color: {theme.WARNING}")
+                    ).classes("text-xs font-medium mt-1").style(f"color: {theme.WARNING_TEXT}")
                     self._inst_empty_hint.set_visibility(not current)
 
     def _week_card(self) -> None:
@@ -500,7 +500,7 @@ class _ConfigView:
                     f"border: 1px solid {theme.WARNING}40;"
                 ):
                     ui.label(yr_str).classes("text-sm font-medium font-mono").style(
-                        f"color: {theme.WARNING}"
+                        f"color: {theme.WARNING_TEXT}"
                     )
                     ui.button(
                         icon="close",

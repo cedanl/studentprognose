@@ -5,33 +5,34 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>__TITLE__</title>
 <style>
+/*__FONT__*/
 :root {
   color-scheme: light;
-  --page: #f9f9f7;
-  --surface: #fcfcfb;
+  --page: #f7f7f8;
+  --surface: #ffffff;
   --border: rgba(11, 11, 11, 0.10);
-  --text: #0b0b0b;
-  --text-2: #52514e;
-  --muted: #898781;
-  --grid: #e1e0d9;
-  --axis: #c3c2b7;
-  --history: #d3d2cb;
-  --history-strong: #a9a79f;
-  --series-1: #2a78d6;
-  --series-2: #eb6834;
-  --series-3: #1baf7a;
+  --text: #1a1a1a;
+  --text-2: #5c5c66;
+  --muted: #74747e;
+  --grid: #e6e6ea;
+  --axis: #c9c9d1;
+  --history: #d0d0d6;
+  --history-strong: #a4a4ac;
+  --series-1: #3d68ec;
+  --series-2: #dd784b;
+  --series-3: #00af81;
   --series-ens: #e87ba4;
   --series-4: #7b5cd6;
-  --baseline: #898781;
+  --baseline: #8a8a92;
   --good: #006300;
   --bad: #b3261e;
-  --accent-wash: rgba(42, 120, 214, 0.08);
-  --status-good: #0ca30c;
-  --status-warn: #fab219;
-  --status-bad: #d03b3b;
-  --status-good-wash: rgba(12, 163, 12, 0.12);
-  --status-warn-wash: rgba(250, 178, 25, 0.18);
-  --status-bad-wash: rgba(208, 59, 59, 0.12);
+  --accent-wash: rgba(61, 104, 236, 0.08);
+  --status-good: #00af81;
+  --status-warn: #e6a020;
+  --status-bad: #c0392b;
+  --status-good-wash: rgba(0, 175, 129, 0.14);
+  --status-warn-wash: rgba(230, 160, 32, 0.18);
+  --status-bad-wash: rgba(192, 57, 43, 0.12);
   --status-none-wash: rgba(137, 135, 129, 0.14);
 }
 @media (prefers-color-scheme: dark) {
@@ -83,7 +84,7 @@
 * { box-sizing: border-box; margin: 0; padding: 0; }
 body {
   background: var(--page); color: var(--text);
-  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font: 15px/1.5 'General Sans', 'Plus Jakarta Sans', system-ui, sans-serif;
 }
 .wrap { max-width: 1240px; margin: 0 auto; padding: 24px 16px 64px; }
 nav { display: flex; gap: 4px; margin-bottom: 28px; flex-wrap: wrap; }
@@ -92,10 +93,10 @@ nav { display: flex; gap: 4px; margin-bottom: 28px; flex-wrap: wrap; }
   text-decoration: none; font-size: 14px;
 }
 .nav-link:hover { background: var(--accent-wash); }
-.nav-link.is-active { background: var(--text); color: var(--page); }
+.nav-link.is-active { background: var(--series-1); color: #fff; }
 header h1 { font-size: 26px; font-weight: 650; letter-spacing: -0.01em; }
 header p { color: var(--text-2); margin-top: 4px; }
-header .intro { max-width: 75ch; }
+header .intro { max-width: 75ch; margin-bottom: 20px; }
 .controls {
   display: flex; gap: 16px; align-items: end; flex-wrap: wrap;
   margin: 24px 0 16px;
@@ -135,7 +136,7 @@ select:focus-visible, input:focus-visible, button:focus-visible, summary:focus-v
   border: 1px solid var(--border); border-radius: 999px; padding: 4px 12px; cursor: pointer;
   display: inline-flex; gap: 6px; align-items: center;
 }
-.chip[aria-pressed="true"] { background: var(--text); color: var(--page); border-color: var(--text); }
+.chip[aria-pressed="true"] { background: var(--series-1); color: #fff; border-color: var(--series-1); }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); display: inline-block; }
 .dot.hoog { background: var(--status-good); }
 .dot.middel { background: var(--status-warn); }
@@ -146,7 +147,7 @@ select:focus-visible, input:focus-visible, button:focus-visible, summary:focus-v
   border: 1px solid var(--border); border-radius: 8px; padding: 6px 12px; cursor: pointer; margin-left: auto;
 }
 .btn:hover, .chip:hover { background: var(--accent-wash); }
-.chip[aria-pressed="true"]:hover { background: var(--text); }
+.chip[aria-pressed="true"]:hover { background: var(--series-1); }
 .table-wrap { max-height: 560px; overflow: auto; border: 1px solid var(--grid); border-radius: 8px; }
 .table-wrap table { margin: 0; }
 .table-wrap thead th { position: sticky; top: 0; background: var(--surface); z-index: 1; box-shadow: inset 0 -1px 0 var(--grid); }
@@ -184,7 +185,7 @@ tr.origin-row .badge { font-size: 11.5px; padding: 1px 8px 1px 6px; }
 #table-programmes th.origin-cell { padding-left: 40px; font-weight: 500; }
 .origin-name { color: var(--text); }
 .tile {
-  background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 18px;
   padding: 16px 18px;
 }
 .tile .label { font-size: 13px; color: var(--text-2); }
@@ -192,7 +193,7 @@ tr.origin-row .badge { font-size: 11.5px; padding: 1px 8px 1px 6px; }
 .tile .sub { font-size: 13px; color: var(--muted); }
 .tile .sub strong { color: var(--text-2); font-weight: 600; }
 .card {
-  background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 18px;
   padding: 20px 22px; margin-bottom: 16px;
 }
 .card h2 { font-size: 17px; font-weight: 620; }
@@ -212,7 +213,7 @@ td.best { font-weight: 700; }
 .neg { color: var(--bad); }
 .pos { color: var(--good); }
 .notice {
-  background: var(--surface); border: 1px dashed var(--axis); border-radius: 12px;
+  background: var(--surface); border: 1px dashed var(--axis); border-radius: 18px;
   padding: 20px 22px; margin-bottom: 16px; color: var(--text-2);
 }
 .notice h2 { font-size: 17px; color: var(--text); margin-bottom: 6px; }
@@ -463,7 +464,7 @@ code.plain { background: none; padding: 0; }
   function baseLayout(t, extra) {
     return Object.assign({
       paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)",
-      font: { family: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif", size: 12, color: t.text2 },
+      font: { family: "'General Sans', 'Plus Jakarta Sans', system-ui, sans-serif", size: 12, color: t.text2 },
       margin: { l: 56, r: 16, t: 8, b: 44 },
       hoverlabel: { bgcolor: t.surface, bordercolor: t.axis, font: { color: t.text, size: 12 } },
       legend: { orientation: "h", y: 1.02, yanchor: "bottom", x: 0, font: { color: t.text2 } },

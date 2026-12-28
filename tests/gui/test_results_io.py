@@ -5,6 +5,7 @@ import json
 import zipfile
 
 import pandas as pd
+import pytest
 
 from gui import results_io
 from studentprognose.models.cwf import CWFParams
@@ -350,3 +351,17 @@ def test_zip_skips_office_lock_files(tmp_path):
         (tmp_path / name).write_text("x")
     with zipfile.ZipFile(io.BytesIO(results_io.zip_output_dir(str(tmp_path)))) as zf:
         assert zf.namelist() == ["output_a.xlsx"]
+
+
+def test_typical_margin_is_median_share_of_prediction():
+    rows = [
+        {"voorspelling": 100, "ondergrens": 80, "bovengrens": 120},
+        {"voorspelling": 10, "ondergrens": 5, "bovengrens": 15},
+        {"voorspelling": 50, "ondergrens": 45, "bovengrens": 55},
+        {"voorspelling": 0, "ondergrens": None, "bovengrens": None},
+    ]
+    assert results_io.typical_margin(rows) == pytest.approx(0.4)
+
+
+def test_typical_margin_without_intervals_is_none():
+    assert results_io.typical_margin([{"voorspelling": 10}]) is None

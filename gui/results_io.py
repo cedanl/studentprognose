@@ -12,6 +12,7 @@ from __future__ import annotations
 import glob
 import math
 import os
+import statistics
 
 import pandas as pd
 
@@ -367,6 +368,26 @@ def totals(records: list[dict]) -> dict:
         "voorspelling": sum(r["voorspelling"] for r in predicted),
         "werkelijk": None if None in actuals else sum(actuals),
     }
+
+
+def typical_margin(records: list[dict]) -> float | None:
+    """Breedte van het interval bij een doorsnee opleiding, als deel van de prognose.
+
+    De mediaan over de opleidingen. Een interval voor het totaal bestaat niet: de
+    intervallen gelden per opleiding en zijn niet op te tellen.
+
+    Returns:
+        Bijv. ``0.5`` als het interval half zo breed is als de prognose, of ``None``
+        zonder intervallen.
+    """
+    widths = [
+        (r["bovengrens"] - r["ondergrens"]) / r["voorspelling"]
+        for r in records
+        if r["voorspelling"]
+        and r.get("ondergrens") is not None
+        and r.get("bovengrens") is not None
+    ]
+    return statistics.median(widths) if widths else None
 
 
 def format_count(value: float | None) -> str:

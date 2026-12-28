@@ -211,7 +211,7 @@ def test_wizard_defaults_to_cwf_and_marks_others_legacy():
 
     assert wizard.DEFAULT_MODE == "cwf"
     assert wizard._MODE_OPTS[0][0] == "cwf"
-    assert [o[0] for o in wizard._MODE_OPTS if o[5]] == ["cwf"]
+    assert [o[0] for o in wizard._MODE_OPTS if o[4]] == ["cwf"]
     legacy = wizard._mode_card_style(recommended=False, selected=False)
     assert "opacity" in legacy
     assert "opacity" not in wizard._mode_card_style(recommended=False, selected=True)

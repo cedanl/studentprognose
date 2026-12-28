@@ -11,20 +11,23 @@ from __future__ import annotations
 import asyncio
 import os
 import tempfile
-from collections.abc import Callable
 
 from nicegui import ui
 
 from gui import demodata, filtering_io, hosting, nav, theme
+from gui.components import hero_chart
 from gui.components.layout import page_shell
 from gui.components.log_stream import ProcessPanel
 from gui.components.progress_card import ProgressCard
 from gui.components.states import error_banner
 from gui.state import STATE
 
-#: Jaar/week voor de demo-voorspelling (de demodata dekt 2020–2026).
+#: Jaar en weken voor de demo-voorspelling (de demodata dekt 2020–2026).
 DEMO_YEAR = "2024"
-DEMO_WEEK = "6"
+#: Om de week van begin januari tot na 1 mei, zodat Resultaten het seizoen kan
+#: afspelen. Extra weken kosten nauwelijks tijd: het voorbereiden van de data is
+#: het langzame deel en gebeurt maar één keer.
+DEMO_WEEKS = tuple(range(2, 23, 2))
 
 #: De demo scopt bewust op een subset (Master + Niet-EER) zodat de volledige
 #: pipeline in seconden klaar is in plaats van minuten.
@@ -38,24 +41,24 @@ _USE_CASES: list[tuple[str, str, str]] = [
     (
         "account_balance",
         "Begroting",
-        "Weet al in februari wat september brengt — stuur begrotingsposten bij "
-        "terwijl het nog kan.",
+        "Stuur begrotingsposten bij terwijl het nog kan, maanden voor "
+        "de studenten er zijn.",
     ),
     (
         "groups",
         "Capaciteit",
-        "Plan docenten tijdig en stuur wervingscampagnes bij op data — "
-        "weet vroeg of je tekortkomt.",
+        "Plan docenten en zalen op tijd, en zie vroeg of je "
+        "tekortkomt.",
     ),
     (
         "lock",
         "Numerus fixus",
-        "Zet selectiegrenzen op data — geen gissen naar omzettingspercentages.",
+        "Bepaal je selectiegrens op data in plaats van op gevoel.",
     ),
     (
         "trending_down",
         "Early warning",
-        "Signaleer een dalende opleiding 1–2 jaar eerder — intervenieer terwijl het nog kan.",
+        "Zie een dalende opleiding eerder aankomen, zodat je nog iets kunt doen.",
     ),
     (
         "fact_check",
@@ -65,8 +68,43 @@ _USE_CASES: list[tuple[str, str, str]] = [
     (
         "leaderboard",
         "Peer-vergelijking",
-        "Vergelijk jouw instellingstrend met vergelijkbare instellingen — zie waar je staat.",
+        "Vergelijk jouw instellingstrend met vergelijkbare instellingen.",
     ),
+]
+
+
+_CSS = f"""
+.sp-hero {{
+  position: relative; overflow: hidden; width: 100%; border-radius: 28px;
+  background: {theme.NPULS_PINK}; display: grid; align-items: center; gap: 24px;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); padding: 48px;
+}}
+.sp-hero h1 {{ font-size: clamp(30px, 3.6vw, 46px); line-height: 1.08; font-weight: 700;
+  letter-spacing: -.035em; margin: 0; }}
+@media (max-width: 899px) {{
+  .sp-hero {{ grid-template-columns: minmax(0, 1fr); padding: 28px 24px; }}
+}}
+.sp-uses {{ display: grid; width: 100%; gap: 12px; grid-template-columns: repeat(3, minmax(0, 1fr)); }}
+@media (max-width: 899px) {{ .sp-uses {{ grid-template-columns: minmax(0, 1fr); }} }}
+.sp-use {{
+  all: unset; box-sizing: border-box; cursor: pointer; display: flex; gap: 14px; padding: 18px;
+  background: #fff; border: 1px solid {theme.LINE}; border-radius: 18px;
+  transition: border-color .15s, transform .15s;
+}}
+.sp-use:hover {{ border-color: {theme.NPULS_BLUE}; transform: translateY(-2px); }}
+.sp-use:focus-visible {{ outline: 2px solid {theme.NPULS_BLUE}; outline-offset: 2px; }}
+.sp-tile {{ width: 42px; height: 42px; border-radius: 12px; flex: none; display: flex;
+  align-items: center; justify-content: center; font-size: 22px; }}
+"""
+
+#: Tegelkleuren (vlak, icoon) voor de toepassingen, afwisselend uit het palet.
+_TILES = [
+    (theme.NPULS_BLUE, theme.NPULS_YELLOW),
+    (theme.NPULS_YELLOW, theme.NPULS_BLUE),
+    (theme.NPULS_GREEN, theme.NPULS_PINK),
+    (theme.HIGHLIGHT, "#000000"),
+    (theme.NPULS_PINK, theme.NPULS_BLUE),
+    (theme.NPULS_BLUE, theme.NPULS_PINK),
 ]
 
 
@@ -76,76 +114,9 @@ def create() -> None:
 
     @ui.page("/")
     def home_page() -> None:
-        ui.add_head_html("""<style>
-@keyframes sp-shimmer {
-    0%   { background-position: 150% 50%; }
-    100% { background-position: -50% 50%; }
-}
-.sp-demo-btn {
-    background: linear-gradient(100deg,
-        #a84a15 0%, #dd784b 30%, #ffd166 52%, #dd784b 70%, #a84a15 100%) !important;
-    background-size: 300% 100% !important;
-    animation: sp-shimmer 1.6s linear infinite !important;
-    color: #fff !important;
-    font-weight: 700 !important;
-    letter-spacing: 0.4px !important;
-    box-shadow: 0 4px 18px rgba(221,120,75,0.55), inset 0 1px 0 rgba(255,255,255,0.18) !important;
-}
-.sp-action-card {
-    transition: box-shadow 0.2s, transform 0.15s;
-    cursor: pointer;
-}
-.sp-action-card:hover {
-    box-shadow: 0 10px 28px rgba(0,0,0,0.14) !important;
-    transform: translateY(-3px);
-}
-/* Uitgeschakelde CTA-knop: ziet er inactief uit maar blijft klikbaar zodat
-   een klik uitlegt waarom (er is al een project actief). De dubbele
-   .q-btn-selector verhoogt de specificiteit zodat deze wint van Quasar's
-   eigen bg-/text-classes ongeacht de laadvolgorde van de stylesheets. */
-.q-btn.sp-btn-locked {
-    background: #e4e4e4 !important;
-    color: #9a9a9a !important;
-    box-shadow: none !important;
-    cursor: not-allowed !important;
-    opacity: 1 !important;
-    animation: none !important;
-}
-.q-btn.sp-btn-locked:hover {
-    background: #dcdcdc !important;
-    box-shadow: none !important;
-}
-.q-btn.sp-btn-locked .q-icon {
-    color: #9a9a9a !important;
-}
-.sp-demo-step-dot {
-    width: 26px; height: 26px; border-radius: 50%;
-    display: flex; align-items: center; justify-content: center;
-    flex-shrink: 0; font-size: 12px; font-weight: 700; color: #fff;
-}
-.sp-use-chip {
-    padding: 10px 14px;
-    border-radius: 10px;
-    background: rgba(221, 120, 75, 0.08);
-    border: 1px solid rgba(221, 120, 75, 0.15);
-    cursor: pointer;
-    transition: background 0.15s, border-color 0.15s, box-shadow 0.15s, transform 0.1s;
-    min-width: 76px;
-    text-align: center;
-    user-select: none;
-}
-.sp-use-chip .q-icon {
-    display: block !important;
-    margin: 0 auto 4px auto !important;
-}
-.sp-use-chip:hover {
-    background: rgba(221, 120, 75, 0.16);
-    border-color: rgba(221, 120, 75, 0.45);
-    box-shadow: 0 3px 12px rgba(221, 120, 75, 0.18);
-    transform: translateY(-2px);
-}
-</style>""")
-        with page_shell(active="/", title="Start", show_stepper=False):
+        ui.add_css(_CSS)
+        hero_chart.add_assets()
+        with page_shell(active="/", title="Start"):
             _HomeView()
 
 
@@ -154,20 +125,16 @@ class _HomeView:
 
     def __init__(self) -> None:
         self._container = ui.column().classes("w-full gap-4")
-        self._step_n: int = 0
+        self._step_icon: ui.icon | None = None
         self._render_intro()
 
     def _render_intro(self) -> None:
         self._container.clear()
         with self._container:
-            # De startpagina toont altijd dezelfde waardepropositie + CTA.
-            # Bestaat er al een actief project, dan blijven de CTA-knoppen
-            # zichtbaar maar uitgeschakeld: een klik legt uit dat er eerst
-            # gereset moet worden (via de Reset-knop rechtsboven).
+            self._render_hero()
             if hosting.is_hosted():
                 self._render_hosted_notice()
-            self._render_value_proposition()
-            self._render_cta(locked=STATE.is_initialised)
+            self._render_use_cases()
 
     def _render_hosted_notice(self) -> None:
         """Gehost (#350): wat er met je data gebeurt, in één oogopslag."""
@@ -185,64 +152,79 @@ class _HomeView:
             f"{days} dagen zonder gebruik verwijderd."
         )
 
-    # ── Waardepropositie ──────────────────────────────────────────────────────
+    # ── Hero ──────────────────────────────────────────────────────────────────
 
-    def _render_value_proposition(self) -> None:
-        """Toon de vijf zakelijke toepassingen van instroom-prognoses (hero-variant)."""
-        A = theme.ACCENT
-        with ui.card().classes("w-full").style(
-            f"background: radial-gradient(ellipse at 50% -5%, {A}11 0%, transparent 62%);"
-            "border: 1px solid rgba(0,0,0,0.07);"
-        ):
-            with ui.column().classes("w-full items-center text-center gap-3 py-1"):
-
-                # Logo-lockup: het beeldmerk (baret boven stijgende pijl) met
-                # de woordmerk-tekst. Zet meteen de merkidentiteit neer.
-                with ui.column().classes("items-center gap-1"):
-                    ui.image("/gui-assets/logo.svg").classes("w-16 h-16").style(
-                        "filter: drop-shadow(0 2px 6px rgba(0,0,0,0.10));"
-                    )
-                    ui.html(
-                        '<div style="font-size:20px;font-weight:700;'
-                        'letter-spacing:-0.3px;line-height:1;">'
-                        f'Student<span style="color:{A}">prognose</span>'
-                        "</div>"
-                    )
-
-                # Headline + subtitel
-                ui.label("Weet in februari wat september brengt").classes(
-                    "text-2xl font-bold"
-                ).style("letter-spacing:-0.3px;line-height:1.2;")
+    def _render_hero(self) -> None:
+        """Waardepropositie met de hoofdactie: de demo, of verder met je project."""
+        with ui.element("section").classes("sp-hero"):
+            with ui.column().classes("gap-4 items-start"):
+                ui.html("<h1>Weet in februari wat september brengt</h1>")
                 ui.label(
-                    "Studielink-aanmeldingen omzetten naar beslissingsklare "
-                    "prognoses — maanden vóór 1 september."
-                ).classes("text-sm opacity-55").style(
-                    "max-width:460px;line-height:1.65;"
-                )
+                    "Studentprognose voorspelt je instroom uit de aanmeldingen bij "
+                    "Studielink. Per opleiding, en met de onzekerheid erbij."
+                ).classes("text-base").style("line-height:1.6; max-width:44ch;")
+                if STATE.is_initialised:
+                    self._render_continue()
+                else:
+                    self._render_start()
+            hero_chart.render()
 
-                # Use-case chips
-                self._render_use_cases()
+    def _render_start(self) -> None:
+        with ui.row().classes("items-center gap-3 mt-2"):
+            ui.button(
+                "Probeer direct met demodata", icon="play_arrow", on_click=self._run_demo
+            ).props("unelevated size=16px")
+            ui.button(
+                "Project opzetten", on_click=lambda: ui.navigate.to("/wizard")
+            ).props("flat color=black")
+        ui.label("De demo gebruikt voorbeelddata en duurt ongeveer een minuut.").classes(
+            "text-sm"
+        )
 
-                # Methodologie-link
-                ui.button(
-                    "Hoe werkt het model?",
-                    icon="alt_route",
-                    on_click=lambda: ui.navigate.to("/methodologie"),
-                ).props("flat dense color=accent").classes("mt-1 text-xs")
+    def _render_continue(self) -> None:
+        """Er staat al een project open: ga verder, of begin bewust opnieuw."""
+        name = os.path.basename(STATE.project_dir or "") or "Naamloos project"
+        route, label = (
+            ("/output", "Bekijk resultaten") if STATE.has_output else ("/config", "Ga verder")
+        )
+        with ui.row().classes("items-center gap-3 mt-2"):
+            ui.button(
+                label, icon="arrow_forward", on_click=lambda: ui.navigate.to(route)
+            ).props("unelevated size=16px")
+            ui.button("Opnieuw beginnen", on_click=self._warn_project_active).props(
+                "flat color=black"
+            )
+        ui.label(
+            "De demo staat open." if STATE.is_demo else f"Project {name} staat open."
+        ).classes("text-sm")
+
+    # ── Toepassingen ──────────────────────────────────────────────────────────
 
     def _render_use_cases(self) -> None:
-        """Render de vijf use-cases als klikbare chips — click opent uitgewerkt voorbeeld."""
-        with ui.row().classes("gap-2 flex-wrap my-1 justify-center"):
-            for icon, title, desc in _USE_CASES:
-                chip = ui.element("div").classes("sp-use-chip")
-                chip.on("click", lambda i=icon, t=title: self._open_use_case(i, t))
-                with chip:
-                    ui.tooltip(f"{desc} · Klik voor uitgewerkt voorbeeld").style(
-                        "max-width: 230px; white-space: normal; "
-                        "line-height: 1.45; font-size: 12px;"
-                    )
-                    ui.icon(icon).classes("text-2xl").style(f"color: {theme.ACCENT}")
-                    ui.label(title).classes("text-xs font-semibold")
+        """Render de toepassingen als klikbare kaarten met een uitgewerkt voorbeeld."""
+        with ui.row().classes("w-full items-baseline justify-between mt-6"):
+            ui.label("Wat kun je ermee?").classes("text-2xl font-bold").style(
+                "letter-spacing:-.02em"
+            )
+            ui.button(
+                "Hoe werkt het model?",
+                icon="schema",
+                on_click=lambda: ui.navigate.to("/methodologie"),
+            ).props("flat dense")
+        with ui.element("div").classes("sp-uses"):
+            for (icon, title, desc), (bg, fg) in zip(_USE_CASES, _TILES):
+                card = ui.element("button").classes("sp-use").props("type=button")
+                card.on("click", lambda i=icon, t=title: self._open_use_case(i, t))
+                with card:
+                    with ui.element("div").classes("sp-tile").style(
+                        f"background:{bg}; color:{fg}"
+                    ):
+                        ui.icon(icon)
+                    with ui.column().classes("gap-1"):
+                        ui.label(title).classes("font-semibold")
+                        ui.label(desc).classes("text-sm").style(
+                            f"color:{theme.MUTED}; line-height:1.5"
+                        )
 
     # ── Use-case detail dialogen ──────────────────────────────────────────────
 
@@ -857,139 +839,25 @@ class _HomeView:
 
     # ── CTA (start / al-actief) ───────────────────────────────────────────────
 
-    def _render_cta(self, *, locked: bool = False) -> None:
-        """Toon de start-CTA.
-
-        Args:
-            locked: Is er al een project actief, dan blijven de knoppen zichtbaar
-                maar uitgeschakeld; een klik opent een uitleg-dialoog dat er eerst
-                gereset moet worden.
-        """
-        with ui.card().classes("w-full"):
-            with ui.column().classes("w-full items-center text-center gap-3 py-12"):
-                ui.icon("rocket_launch").classes("text-6xl opacity-40")
-                ui.label("Klaar om te starten?").classes("text-xl font-medium")
-                ui.label(
-                    "Zet een projectmap op met jouw Studielink-data en "
-                    "draai je eerste prognose."
-                ).classes("text-sm opacity-70 max-w-md")
-                with ui.row().classes(
-                    "gap-3 items-center justify-center flex-wrap"
-                ):
-                    self._cta_button(
-                        "Project opzetten",
-                        icon=None,
-                        locked=locked,
-                        on_click=lambda: ui.navigate.to("/wizard"),
-                    )
-                    self._cta_button(
-                        "Probeer direct met demodata",
-                        icon="bolt",
-                        locked=locked,
-                        on_click=self._run_demo,
-                        active_classes="sp-demo-btn",
-                    )
-                if locked:
-                    self._render_active_project_hint()
-
-    def _cta_button(
-        self,
-        label: str,
-        *,
-        icon: str | None,
-        locked: bool,
-        on_click: Callable[[], object],
-        active_classes: str = "",
-    ) -> None:
-        """Bouw één CTA-knop — normaal, of uitgeschakeld-maar-klikbaar bij ``locked``."""
-        if locked:
-            btn = ui.button(
-                label, icon=icon, on_click=self._warn_project_active
-            ).props("unelevated")
-            # Inline !important omdat Quasar de knopkleur in een CSS-@layer zet;
-            # inline stijl wint gegarandeerd van een gelaagde stylesheet-regel.
-            btn.classes("sp-btn-locked")
-            btn.style(
-                "background:#e4e4e4 !important;color:#9a9a9a !important;"
-                "box-shadow:none !important;cursor:not-allowed !important;"
-            )
-            btn.tooltip("Er is al een project actief — reset eerst om opnieuw te beginnen")
-            return
-        btn = ui.button(label, icon=icon, on_click=on_click).props("unelevated")
-        if active_classes:
-            btn.classes(active_classes)
-
-    def _render_active_project_hint(self) -> None:
-        """Subtiele regel onder de knoppen die het actieve project benoemt."""
-        A = theme.ACCENT
-        project_name = os.path.basename(STATE.project_dir or "") or "Naamloos project"
-        with ui.row().classes("items-center gap-2 no-wrap mt-1 px-3 py-1 rounded-lg").style(
-            f"background:{A}0d;border:1px solid {A}22;"
-        ):
-            ui.icon("lock").classes("text-sm").style(f"color:{A}")
-            ui.html(
-                f'Project <strong>{project_name}</strong> is actief · reset via '
-                f'de knop <span style="white-space:nowrap;">'
-                f'<span class="material-icons" style="font-size:13px;'
-                f'vertical-align:text-bottom;">restart_alt</span> Reset</span> '
-                f"rechtsboven om opnieuw te beginnen."
-            ).classes("text-xs").style("color:#666;")
-
     def _warn_project_active(self) -> None:
-        """Uitleg-dialoog: er is al een project actief; eerst resetten."""
-        A = theme.ACCENT
-        project_name = os.path.basename(STATE.project_dir or "") or "je huidige project"
-        with ui.dialog() as dialog, ui.card().style(
-            "width:460px;max-width:95vw;border-radius:16px;overflow:hidden;padding:0;"
-        ):
-            # Header
-            with ui.row().classes(
-                "w-full items-center justify-between px-5 pt-4 pb-3"
-            ).style("border-bottom:1px solid #f0f0f0;"):
-                with ui.row().classes("items-center gap-2 no-wrap"):
-                    with ui.element("div").style(
-                        f"width:32px;height:32px;border-radius:8px;background:{A}15;"
-                        "display:flex;align-items:center;justify-content:center;"
-                    ):
-                        ui.icon("lock").classes("text-lg").style(f"color:{A}")
-                    ui.label("Er is al een project actief").classes(
-                        "font-semibold text-base"
-                    )
-                ui.button(icon="close", on_click=dialog.close).props(
-                    "flat round dense color=grey-6"
-                )
-            # Body
-            with ui.column().classes("w-full px-5 pt-4 pb-5 gap-3"):
-                ui.html(
-                    f"Je werkt op dit moment in het project "
-                    f"<strong>{project_name}</strong>. Er kan maar één project "
-                    f"tegelijk open zijn. Wil je een nieuw project opzetten of de "
-                    f"demo draaien, reset dan eerst het huidige project."
-                ).classes("text-sm leading-relaxed").style("color:#555;")
-                with ui.element("div").classes("w-full").style(
-                    f"padding:10px 12px;border-radius:8px;background:{A}0a;"
-                    f"border:1px solid {A}25;"
-                ):
-                    with ui.row().classes("items-center gap-2 no-wrap"):
-                        ui.icon("restart_alt").classes("text-lg").style(f"color:{A}")
-                        ui.label(
-                            "Gebruik de knop “Reset” rechtsboven, of reset "
-                            "direct hieronder."
-                        ).classes("text-xs leading-relaxed").style("color:#555;")
-                with ui.row().classes("w-full justify-end gap-2 no-wrap mt-1"):
-                    ui.button("Sluiten", on_click=dialog.close).props(
-                        "flat color=grey-7"
-                    )
+        """Vraag bevestiging: er kan één project tegelijk open zijn."""
+        with ui.dialog() as dialog, ui.card().classes("w-[28rem] max-w-full"):
+            ui.label("Opnieuw beginnen?").classes("text-lg font-semibold")
+            ui.label(
+                "Er kan één project tegelijk open zijn. Je huidige project wordt "
+                "gesloten, niet verwijderd. Daarna kun je de demo starten of een nieuw "
+                "project opzetten."
+            ).classes("text-sm")
 
-                    def _reset() -> None:
-                        STATE.project_dir = None
-                        STATE.config_saved = False
-                        dialog.close()
-                        ui.navigate.to("/")
+            def _reset() -> None:
+                STATE.project_dir = None
+                STATE.config_saved = False
+                dialog.close()
+                ui.navigate.to("/")
 
-                    ui.button(
-                        "Project resetten", icon="restart_alt", on_click=_reset
-                    ).props("unelevated color=accent")
+            with ui.row().classes("w-full justify-end gap-2"):
+                ui.button("Annuleren", on_click=dialog.close).props("flat")
+                ui.button("Project sluiten", on_click=_reset).props("unelevated")
         dialog.open()
 
     # ── Demo-uitvoering ───────────────────────────────────────────────────────
@@ -1003,7 +871,7 @@ class _HomeView:
         else:
             project_dir = tempfile.mkdtemp(prefix="sp-demo-")
         STATE.project_dir = project_dir
-        self._step_n = 0
+        self._step_icon = None
 
         self._container.clear()
         with self._container:
@@ -1034,10 +902,7 @@ class _HomeView:
                 self._progress.set_visibility(False)
                 self._pipeline_progress = ProgressCard()
 
-                with ui.expansion("Uitvoerlog", icon="terminal").props(
-                    "dense"
-                ).classes("w-full mt-2"):
-                    panel = ProcessPanel()
+                panel = ProcessPanel()
 
                 self._error = ui.column().classes("w-full")
 
@@ -1063,12 +928,12 @@ class _HomeView:
                 )
                 return
 
-            self._step("Voorspelling draaien (CWF-model)…")
+            self._step("Het seizoen voorspellen, van week 2 tot en met 22…")
             # Gehost (#350): bij drukte wacht de run in de rij; laat dat zien,
             # want de log met de status staat standaard ingeklapt.
             with self._steps:
                 queue_label = ui.label("").classes("text-sm ml-9").style(
-                    f"color:{theme.WARNING}"
+                    f"color:{theme.WARNING_TEXT}"
                 )
             queue_label.set_visibility(False)
 
@@ -1087,7 +952,13 @@ class _HomeView:
             rc = await panel.run(
                 # --dashboard: de interactieve dashboards horen bij de eerste
                 # indruk en zijn via Resultaten direct te openen (#322).
-                ["-d", "cwf", "-w", DEMO_WEEK, "-y", DEMO_YEAR, "--yes", "--dashboard"],
+                [
+                    "-d", "cwf",
+                    "-w", *(str(w) for w in DEMO_WEEKS),
+                    "-y", DEMO_YEAR,
+                    "--yes",
+                    "--dashboard",
+                ],
                 cwd=project_dir,
                 on_line=_on_line,
                 on_queue=_on_queue,
@@ -1103,7 +974,7 @@ class _HomeView:
         elif not panel.stopped:
             self._demo_failed(
                 "De demo-voorspelling is niet gelukt.",
-                "Open hierboven het Uitvoerlog voor de details.",
+                "Open hierboven de technische log voor de details.",
             )
 
     def _demo_failed(self, message: str, hint: str) -> None:
@@ -1138,20 +1009,16 @@ class _HomeView:
             ui.timer(0.8, lambda: ui.navigate.to("/output"), once=True)
 
     def _step(self, text: str, *, done: bool = False) -> None:
-        self._step_n += 1
-        n = self._step_n
+        """Voeg een stap toe; de vorige is dan klaar en krijgt een vinkje."""
+        if self._step_icon is not None:
+            self._step_icon.props(remove="color=primary").props("color=positive")
+            self._step_icon.set_name("check_circle")
         with self._steps:
             with ui.row().classes("items-center gap-3 py-1"):
-                if done:
-                    ui.icon("check_circle").props("color=positive").classes("text-2xl")
-                else:
-                    with ui.element("div").classes("sp-demo-step-dot").style(
-                        f"background:{theme.ACCENT}"
-                    ):
-                        ui.label(str(n)).style(
-                            "color:white;font-size:12px;font-weight:700"
-                        )
-                ui.label(text).classes("text-sm font-medium" if done else "text-sm")
+                self._step_icon = ui.icon("check_circle" if done else "pending").props(
+                    f"color={'positive' if done else 'primary'}"
+                ).classes("text-2xl")
+                ui.label(text).classes("text-sm" + (" font-semibold" if done else ""))
 
     async def _download_demodata(self, project_dir: str) -> None:
         dest = os.path.join(project_dir, "data", "input_raw")

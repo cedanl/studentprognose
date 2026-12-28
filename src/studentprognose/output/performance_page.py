@@ -23,6 +23,7 @@ geopend vanuit een Fabric-lakehouse.
 
 from __future__ import annotations
 
+import base64
 import html
 import json
 import math
@@ -914,6 +915,18 @@ def _plotly_js() -> str:
     return get_plotlyjs()
 
 
+def _font_css() -> str:
+    """Het lettertype van de huisstijl, ingebed zodat de pagina op zichzelf staat."""
+    font = resources.files("studentprognose.output").joinpath(
+        "templates/plus-jakarta-sans.woff2"
+    )
+    data = base64.b64encode(font.read_bytes()).decode("ascii")
+    return (
+        "@font-face { font-family: 'Plus Jakarta Sans'; font-weight: 400 700; "
+        f"src: url(data:font/woff2;base64,{data}) format('woff2'); }}"
+    )
+
+
 def render_html(payload: dict, nav: list[tuple[str, str, bool]]) -> str:
     """Render de pagina als zelfstandig HTML-document.
 
@@ -937,6 +950,7 @@ def render_html(payload: dict, nav: list[tuple[str, str, bool]]) -> str:
     )
     return (
         template.replace("/*__PLOTLY__*/", _plotly_js())
+        .replace("/*__FONT__*/", _font_css())
         .replace("__TITLE__", html.escape(payload["meta"]["page"]["title"]))
         .replace("__NAV__", nav_html)
         .replace("__DATA__", data_json)

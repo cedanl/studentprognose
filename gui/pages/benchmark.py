@@ -32,7 +32,7 @@ def create() -> None:
     @ui.page("/benchmark")
     def benchmark_page() -> None:
         with page_shell(
-            active="/benchmark", title="Benchmark & tune", show_stepper=False
+            active="/benchmark", title="Benchmark & tune"
         ):
             section_title(
                 "Benchmark & tune",
@@ -49,7 +49,7 @@ def create() -> None:
                 return
 
             with ui.card().classes("w-full").style(
-                f"border-left: 4px solid {theme.SECONDARY}; background: #f0f4ff"
+                f"border:0; background:{theme.TINT_BLUE}"
             ):
                 ui.label("Wat doet Benchmark & Tune?").classes("font-medium")
                 ui.label(
@@ -59,7 +59,7 @@ def create() -> None:
                     "of het standaardmodel de beste keuze is voor jouw data."
                 ).classes("text-sm opacity-70")
 
-            with ui.tabs().props("indicator-color=accent").classes("w-full") as tabs:
+            with ui.tabs().props("indicator-color=accent align=left").classes("w-full") as tabs:
                 tab_bench = ui.tab("Benchmark", icon="leaderboard")
                 tab_tune = ui.tab("Tune", icon="tune")
             with ui.tab_panels(tabs, value=tab_bench).classes("w-full"):
@@ -73,7 +73,7 @@ class _BenchmarkSection:
     """Draai een benchmark en toon de gesorteerde resultaattabel(len)."""
 
     def __init__(self) -> None:
-        with ui.row().classes("w-full items-end gap-4 flex-wrap"):
+        with ui.row().classes("w-full items-start gap-4 flex-wrap"):
             self._dataset = ui.select(
                 ["Cumulatief", "Individueel", "CWF"],
                 value="Cumulatief",
@@ -81,7 +81,7 @@ class _BenchmarkSection:
             ).classes("w-48")
             self._dataset.tooltip(tracks.dataset_tooltip(["Cumulatief", "Individueel", "CWF"]))
             with ui.column().classes("gap-0"):
-                self._week = ui.number("Predict week", value=_RECOMMENDED_WEEK, min=1, max=52).classes(
+                self._week = ui.number("Voorspelweek", value=_RECOMMENDED_WEEK, min=1, max=52).classes(
                     "w-40"
                 )
                 with ui.row().classes("items-center gap-1 mt-0.5"):
@@ -168,12 +168,12 @@ class _TuneSection:
     """Draai hyperparameter-tuning en maak de gevonden parameters kopieerbaar."""
 
     def __init__(self) -> None:
-        with ui.row().classes("w-full items-end gap-4 flex-wrap"):
+        with ui.row().classes("w-full items-start gap-4 flex-wrap"):
             self._target = ui.select(
                 ["Regressor", "SARIMA", "Beide"], value="Regressor", label="Tune-doel"
             ).classes("w-48")
             with ui.column().classes("gap-0"):
-                self._week = ui.number("Predict week", value=_RECOMMENDED_WEEK, min=1, max=52).classes(
+                self._week = ui.number("Voorspelweek", value=_RECOMMENDED_WEEK, min=1, max=52).classes(
                     "w-40"
                 )
                 with ui.row().classes("items-center gap-1 mt-0.5"):

@@ -1,13 +1,11 @@
-"""Gedeelde paginaschil: header, zijbalknavigatie en wizard-stepper.
+"""Gedeelde paginaschil: header en zijbalknavigatie.
 
 Implementeert het navigatiemodel uit :mod:`gui.nav`:
 
-* **Zijbalk** — vrije navigatie voor terugkerende gebruikers. Nog-niet-gebouwde
-  of (bij een ontbrekend project) nog-niet-toegankelijke bestemmingen staan
-  uitgeschakeld, zodat de gebruiker de volledige flow ziet zonder in een 404 te
-  lopen.
-* **Stepper** — lineaire voortgang voor nieuwe gebruikers, met een vinkje op
-  afgeronde stappen.
+De zijbalk is tegelijk navigatie en voortgang: de vier stappen staan op volgorde,
+met een vinkje op afgeronde stappen. Nog-niet-toegankelijke bestemmingen staan
+uitgeschakeld, zodat de gebruiker de volledige flow ziet zonder vast te lopen. Op
+een smal scherm klapt de zijbalk in achter de menuknop.
 
 Zie ``gui/DESIGN.md`` voor de stijlgids.
 """
@@ -22,8 +20,8 @@ from contextlib import contextmanager
 from nicegui import ui
 
 from gui import hosting, nav, theme
+from gui.components import style
 from gui.state import STATE
-from gui.theme import QUASAR_COLORS
 
 
 def _navigate(route: str) -> None:
@@ -54,120 +52,78 @@ def _step_completed(route: str) -> bool:
     return False
 
 
-def _drawer(active: str) -> None:
-    """Render de zijbalk met projectcontext, navigatie-items en de schakelaar voor foutmeldingen."""
-
-    # value=True (i.p.v. None): voorkomt een JS-roundtrip om de vensterbreedte
-    # te bepalen bij elke paginaload, die soms binnen 1s timet.
-    with ui.left_drawer(value=True, fixed=False).classes("bg-grey-1 gap-1").style(
-        "display: flex; flex-direction: column;"
-    ):
-        # Project-contextblok — toont welk project actief is zodat de gebruiker
-        # altijd weet in welke werkmap de pipeline draait.
+def _drawer(active: str) -> ui.left_drawer:
+    """Render de zijbalk met project, stappen en de schakelaar voor foutmeldingen."""
+    # value=False + show-if-above: Quasar opent de zijbalk zelf op een breed
+    # scherm. Zo is er geen JS-roundtrip nodig (die timet soms) en bedekt hij op
+    # een telefoon niet de hele pagina.
+    with (
+        ui.left_drawer(value=False)
+        .props("show-if-above breakpoint=1023 width=256")
+        .classes("gap-1 p-4")
+        .style(
+            f"background:#fff; border-right:1px solid {theme.LINE};"
+            "display:flex; flex-direction:column; flex-wrap:nowrap;"
+        )
+    ) as drawer:
         if STATE.is_initialised:
-            project_name = os.path.basename(STATE.project_dir or "")
-            # Gehost (#350): geen serverpaden tonen, alleen de projectnaam.
-            path = "" if hosting.is_hosted() else (STATE.project_dir or "")
-            short_path = ("…" + path[-28:]) if len(path) > 30 else path
-            with ui.element("div").classes("mx-3 mt-3 mb-1 px-3 py-2 rounded-lg").style(
-                f"background:{theme.ACCENT}12; border-left:3px solid {theme.ACCENT}"
-            ):
-                with ui.row().classes("items-center gap-2 no-wrap"):
-                    ui.icon("folder_open").classes("text-base").style(
-                        f"color:{theme.ACCENT}"
-                    )
-                    with ui.column().classes("gap-0"):
-                        ui.label(project_name).classes(
-                            "text-sm font-semibold"
-                        ).style("max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap")
-                        ui.label(short_path).classes("text-xs font-mono opacity-50").style(
-                            "max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"
-                        )
-            ui.separator().classes("mx-3 my-1")
-        ui.label("Navigatie").classes("text-xs uppercase opacity-50 px-3 pt-2")
-        prev_was_enabled = True
+            _project_block()
         for item in nav.all_items():
-            built = nav.is_available(item.route)
-            locked = _requires_project(item.route) and not STATE.is_initialised
-            enabled = built and not locked
-
-            # Een wizard-stap (item.step) is óf afgerond óf nog te doen. Afgeronde
-            # stappen tonen we zwart met een vinkje; nog-te-doen stappen grijs maar
-            # klikbaar, zodat de gebruiker in één oogopslag ziet wat er nog rest.
-            is_step = item.step is not None
-            is_home = item.route == nav.HOME.route
-            completed = _step_completed(item.route)
-            todo = enabled and is_step and not completed and item.route != active
-            # Losse tools (bijv. Benchmark & tune) horen niet bij de lineaire
-            # voortgang; ook die tonen we grijs. Alleen afgeronde stappen en Start
-            # blijven zwart.
-            is_tool = enabled and not is_step and not is_home
-            greyed = (todo or is_tool) and item.route != active
-
-            # Visuele scheiding tussen beschikbare en uitgeschakelde items.
-            if not enabled and prev_was_enabled:
-                ui.separator().classes("mx-3 my-1 opacity-30")
-            prev_was_enabled = enabled
-
-            # Kleur draagt de betekenis: accent (oranje) = actief, zwart = afgerond
-            # of altijd-beschikbaar (Start), middengrijs = nog te doen / los
-            # hulpmiddel (klikbaar), lichtgrijs = uitgeschakeld.
-            if item.route == active:
-                color = "accent"
-            elif not enabled:
-                color = "grey-5"
-            elif greyed:
-                color = "grey-6"
-            else:
-                color = "grey-9"
-
-            classes = "w-full justify-start"
-            if item.route == active:
-                # Zachte oranje tint + linker accentrand voor de actieve pagina.
-                classes += " font-medium rounded"
-
-            reason = (
-                "Nog in ontwikkeling"
-                if not built
-                else "Kies eerst een project (stap 1)"
-            )
-
-            # Een uitgeschakelde q-btn vangt geen hover-events, dus de tooltip
-            # hangt aan een wrapper zodat de uitleg tóch verschijnt.
-            with ui.element("div").classes("w-full") as wrapper:
-                btn = (
-                    ui.button(
-                        item.label,
-                        icon=item.icon,
-                        on_click=(lambda r=item.route: _navigate(r))
-                        if enabled
-                        else None,
-                    )
-                    .props(f"flat align=left color={color}")
-                    .classes(classes)
-                )
-                # Vinkje rechts op een afgeronde stap (niet op de actieve pagina).
-                if is_step and completed and item.route != active:
-                    btn.props("icon-right=check")
-                if item.route == active:
-                    btn.style(
-                        f"background: {theme.ACCENT}1a; "
-                        f"border-left: 3px solid {theme.ACCENT}"
-                    )
-                if todo:
-                    wrapper.tooltip("Nog te doen — klik om deze stap uit te voeren")
-                if not enabled:
-                    btn.props("disable")
-                    btn.style("font-size: 12px; opacity: 0.55;")
-                    wrapper.tooltip(reason)
+            _nav_item(item, active)
 
         # ── Foutmeldingen delen — gepind onderaan de zijbalk ────────────────
         ui.element("div").style("flex: 1;")  # duwt de schakelaar naar beneden
-        ui.separator().classes("mx-3 opacity-50")
         from gui.components.consent import consent_toggle
 
         with ui.element("div").classes("w-full pt-2 pb-3"):
             consent_toggle(active)
+    return drawer
+
+
+def _project_block() -> None:
+    """Toon welk project actief is, zodat duidelijk is waarin de pipeline draait."""
+    name = os.path.basename(STATE.project_dir or "")
+    # Gehost (#350): geen serverpaden tonen, alleen de projectnaam.
+    path = "" if hosting.is_hosted() else (STATE.project_dir or "")
+    with ui.row().classes("w-full items-center gap-3 no-wrap p-3 mb-2").style(
+        f"background:{theme.TINT_YELLOW}; border-radius:14px;"
+    ) as block:
+        ui.icon("science" if STATE.is_demo else "folder_open").classes("text-xl").style(
+            f"color:{theme.PRIMARY}"
+        )
+        with ui.column().classes("gap-0 min-w-0"):
+            ui.label("Demoproject" if STATE.is_demo else "Project").classes(
+                "text-xs"
+            ).style(f"color:{theme.MUTED}")
+            ui.label("Voorbeelddata" if STATE.is_demo else name).classes(
+                "text-sm font-semibold w-full truncate"
+            )
+    block.tooltip(path or name)
+
+
+def _nav_item(item: nav.NavItem, active: str) -> None:
+    """Eén bestemming: actief, afgerond (vinkje), nog te doen of uitgeschakeld."""
+    built = nav.is_available(item.route)
+    enabled = built and (STATE.is_initialised or not _requires_project(item.route))
+    is_active = item.route == active
+    done = item.step is not None and _step_completed(item.route)
+    # Een uitgeschakelde q-btn vangt geen hover-events, dus de tooltip hangt aan
+    # een wrapper zodat de uitleg tóch verschijnt.
+    with ui.element("div").classes("sp-nav" + (" is-active" if is_active else "")) as wrapper:
+        btn = ui.button(
+            item.label,
+            icon=item.icon,
+            on_click=(lambda r=item.route: _navigate(r)) if enabled else None,
+        ).props(f"flat align=left color={'primary' if is_active else 'grey-9'}")
+        if is_active:
+            btn.props("aria-current=page")
+        if done:
+            btn.props("icon-right=check_circle")
+        if not enabled:
+            btn.props("disable")
+            wrapper.tooltip(
+                "Kies eerst een project (stap 1)" if built else "Nog in ontwikkeling"
+            )
 
 
 def _feedback_button() -> None:
@@ -179,31 +135,6 @@ def _feedback_button() -> None:
             .props("round unelevated color=accent")
             .tooltip("Feedback geven")
         )
-
-
-def _stepper(active: str) -> None:
-    """Render een horizontale stap-indicator voor de wizard-flow."""
-    active_step = next((i.step for i in nav.WIZARD_FLOW if i.route == active), None)
-    if active_step is None:
-        return
-
-    with ui.row().classes("w-full items-center gap-1 mb-2"):
-        for item in nav.WIZARD_FLOW:
-            done = item.step < active_step
-            current = item.step == active_step
-            if done:
-                color, icon = "positive", "check_circle"
-            elif current:
-                color, icon = "accent", "radio_button_checked"
-            else:
-                color, icon = "grey-5", "radio_button_unchecked"
-            with ui.row().classes("items-center gap-1 no-wrap"):
-                ui.icon(icon).props(f"color={color}")
-                ui.label(item.label).classes(
-                    "text-sm " + ("font-medium" if current else "opacity-60")
-                )
-            if item.step < len(nav.WIZARD_FLOW):
-                ui.separator().props("vertical").classes("mx-1")
 
 
 #: Ontvanger van feedback uit de GUI.
@@ -292,7 +223,7 @@ def _account_menu() -> None:
     username = current_user() or ""
     anonymous = is_anonymous(username)
     tooltip = "Werkruimte in deze browser" if anonymous else username
-    with ui.button(icon="account_circle").props("flat dense round color=white").tooltip(
+    with ui.button(icon="account_circle").props("flat dense round color=grey-9").tooltip(
         tooltip
     ):
         with ui.menu():
@@ -354,73 +285,61 @@ def _confirm_delete_data() -> None:
     dialog.open()
 
 
+def _header(title: str, drawer: ui.left_drawer) -> None:
+    """Witte balk met menuknop (smal scherm), woordmerk, paginatitel en acties."""
+
+    def _reset() -> None:
+        STATE.project_dir = None
+        STATE.config_saved = False
+        ui.navigate.to("/")
+
+    with (
+        ui.header(elevated=False)
+        .classes("items-center justify-between no-wrap px-4 py-2")
+        .style(f"background:#fff; color:{theme.INK}; border-bottom:1px solid {theme.LINE};")
+    ):
+        with ui.row().classes("items-center gap-3 no-wrap"):
+            ui.button(icon="menu", on_click=drawer.toggle).props(
+                'flat round dense color=grey-9 aria-label="Menu"'
+            ).classes("lt-md")
+            with ui.link(target="/").classes("no-underline").style(f"color:{theme.INK}"):
+                with ui.row().classes("items-center gap-2 no-wrap"):
+                    ui.image("/gui-assets/logo.svg").classes("w-9 h-9")
+                    ui.html(
+                        '<span style="font-size:18px;font-weight:700;letter-spacing:-.4px">'
+                        f'Student<span style="color:{theme.HIGHLIGHT}">prognose</span></span>'
+                    )
+            ui.label(title).classes("text-sm gt-sm pl-3").style(
+                f"color:{theme.MUTED}; border-left:1px solid {theme.LINE}"
+            )
+        with ui.row().classes("items-center gap-3 no-wrap"):
+            ui.image("/gui-assets/npuls-logo.svg").classes("w-24 gt-xs").props(
+                'alt="Npuls" fit=contain no-spinner'
+            )
+            if STATE.is_initialised:
+                ui.button("Reset", icon="restart_alt", on_click=_reset).props(
+                    "flat dense color=grey-9"
+                ).classes("sp-reset").tooltip("Sluit dit project en ga terug naar de start")
+            if hosting.is_hosted():
+                _account_menu()
+
+
 @contextmanager
-def page_shell(active: str, title: str, *, show_stepper: bool = True) -> Iterator[None]:
-    """Render de header + zijbalk (+ optioneel stepper) en yield de content.
+def page_shell(active: str, title: str) -> Iterator[None]:
+    """Render de header + zijbalk en yield de content.
 
     Args:
         active: Route van de actieve pagina.
         title: Titel in de header.
-        show_stepper: Toon de wizard-stepper (alleen zinvol op flow-pagina's).
     """
-    ui.colors(**QUASAR_COLORS)
-
-    # Zwart app-bar (CEDA/Npuls) met een oranje accentlijn onderaan.
-    with (
-        ui.header()
-        .classes("items-center justify-between q-px-md")
-        .style(
-            f"background: {theme.PRIMARY}; border-bottom: 3px solid {theme.ACCENT};"
-            "position: relative;"
-        )
-    ):
-        with ui.row().classes("items-center gap-2 no-wrap"):
-            ui.image("/gui-assets/npuls-logo-white.svg").classes("w-8 h-8")
-        # Gecentreerde paginatitel — absoluut gepositioneerd zodat links/rechts vrij zijn.
-        ui.label("CEDA").classes("text-lg font-medium text-white").style(
-            "position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap;"
-        )
-        with ui.row().classes("items-center gap-3 no-wrap"):
-            ui.label(title).classes("text-sm text-white opacity-70")
-            def _reset() -> None:
-                STATE.project_dir = None
-                STATE.config_saved = False
-                ui.navigate.to("/")
-            ui.button("Reset", icon="restart_alt", on_click=_reset).props(
-                "flat dense color=white"
-            ).tooltip("Reset — terug naar start")
-            if hosting.is_hosted():
-                _account_menu()
-
-    _drawer(active)
+    style.apply()
+    drawer = _drawer(active)
+    _header(title, drawer)
     _feedback_button()
 
-    with ui.column().classes("w-full max-w-5xl mx-auto p-6 gap-4"):
-        prev = nav.previous_route(active)
-        if prev:
-            with ui.row().classes("items-center -ml-2 -mt-2"):
-                ui.button(
-                    "Terug",
-                    icon="arrow_back",
-                    on_click=lambda r=prev: ui.navigate.to(r),
-                ).props("flat dense color=grey-7").classes("text-sm")
-        if show_stepper:
-            _stepper(active)
+    with ui.column().classes("sp-page w-full max-w-6xl mx-auto px-6 pt-2 pb-24 gap-4"):
         # Keuze over foutmeldingen overnemen in een project zonder keuze (#336).
         from gui.components.consent import sync_active_project
 
         sync_active_project()
         yield
-        # "Volgende"-knop onderaan — alleen voor wizard-flow pagina's die hun
-        # eigen navigatie niet regelen (/wizard heeft stepper, /config heeft een
-        # eigen Volgende-knop, /run heeft de runner).
-        _NO_AUTO_NEXT = {"/", "/wizard", "/config", "/run", "/output"}
-        nxt = nav.next_route(active)
-        nxt_label = nav.next_label(active)
-        if nxt and active not in _NO_AUTO_NEXT:
-            with ui.row().classes("w-full justify-end mt-2"):
-                ui.button(
-                    nxt_label,
-                    icon="arrow_forward",
-                    on_click=lambda r=nxt: ui.navigate.to(r),
-                ).props("unelevated").style(f"background:{theme.ACCENT};color:#fff;")

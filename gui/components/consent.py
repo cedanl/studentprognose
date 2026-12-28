@@ -1,9 +1,9 @@
 """Toestemming voor foutmeldingen naar GlitchTip (issue #336), in de GUI.
 
 De GUI vraagt het **zolang er nog geen keuze is gemaakt**, op de eerste
-pagina die je in de browser opent (ook vóór er een project gekozen is). De
-gebruiker moet ja of nee kiezen; zonder keuze wordt niets verstuurd. Na een
-keuze komt de vraag niet meer terug, ook niet na een "nee": daarna zet je het
+pagina die je in de browser opent (ook vóór er een project gekozen is). De vraag
+staat in een balk onderin en blokkeert niets; zonder keuze wordt niets verstuurd.
+Na een keuze komt de vraag niet meer terug, ook niet na een "nee": daarna zet je het
 aan of uit met de schakelaar linksonder in de zijbalk, en de i-knop ernaast
 opent de uitleg opnieuw.
 
@@ -183,7 +183,6 @@ def mark_asked_in_tab(tab_storage: dict) -> None:
 def open_consent_dialog(
     active: str,
     *,
-    at_start: bool,
     on_choice: Callable[[bool], None] | None = None,
 ) -> None:
     """Toon de vraag over foutmeldingen, met uitleg en de knoppen ja/nee.
@@ -192,8 +191,6 @@ def open_consent_dialog(
         active: Route van de huidige pagina (op ``/config`` herlaadt de pagina
             na een keuze, zodat de automatisch opslaande editor de nieuwe
             waarde inleest i.p.v. hem te overschrijven).
-        at_start: True bij de vraag bij het starten van de app: dan moet de
-            gebruiker kiezen. Via de i-knop is het venster gewoon te sluiten.
         on_choice: Wordt na een keuze aangeroepen (bijv. om de schakelaar bij
             te werken).
     """
@@ -203,20 +200,16 @@ def open_consent_dialog(
         path is not None and read_consent(path) is not None
     )
 
-    dialog = ui.dialog()
-    if at_start:
-        dialog.props("persistent")
-    with dialog, ui.card().classes("w-[38rem] max-w-full"):
+    with ui.dialog() as dialog, ui.card().classes("w-[38rem] max-w-full"):
         with ui.row().classes("w-full items-center gap-2 no-wrap"):
             ui.icon("bug_report").style(f"color: {theme.ACCENT}; font-size: 26px;")
             ui.label("Help ons studentprognose te verbeteren").classes(
                 "text-lg font-medium"
             )
-            if not at_start:
-                ui.space()
-                ui.button(icon="close", on_click=dialog.close).props(
-                    "flat round dense color=grey-7"
-                )
+            ui.space()
+            ui.button(icon="close", on_click=dialog.close).props(
+                'flat round dense color=grey-7 aria-label="Sluiten"'
+            )
         ui.label(
             "Mogen we een technische foutmelding ontvangen als de tool vastloopt?"
         ).classes("text-sm font-medium")
@@ -227,17 +220,8 @@ def open_consent_dialog(
             ).classes("text-xs font-medium mt-1")
 
         def _choose(choice: bool) -> None:
-            set_choice(STATE.config_path if STATE.is_initialised else None, choice)
             dialog.close()
-            ui.notify(
-                "Dank je! Foutmeldingen delen staat aan." if choice
-                else "Foutmeldingen delen staat uit.",
-                type="positive" if choice else "info",
-            )
-            if on_choice is not None:
-                on_choice(choice)
-            if active == "/config":
-                ui.navigate.reload()
+            _save_choice(choice, active, on_choice)
 
         with ui.row().classes("w-full justify-end gap-2 mt-4"):
             ui.button("Nee, niet delen", on_click=lambda: _choose(False)).props(
@@ -249,11 +233,75 @@ def open_consent_dialog(
     dialog.open()
 
 
+def _save_choice(
+    choice: bool, active: str, on_choice: Callable[[bool], None] | None
+) -> None:
+    """Bewaar een ja/nee uit de balk of het venster en bevestig die."""
+    set_choice(STATE.config_path if STATE.is_initialised else None, choice)
+    ui.notify(
+        "Dank je! Foutmeldingen delen staat aan." if choice
+        else "Foutmeldingen delen staat uit.",
+        type="positive" if choice else "info",
+    )
+    if on_choice is not None:
+        on_choice(choice)
+    if active == "/config":
+        ui.navigate.reload()
+
+
+def show_consent_bar(active: str, *, on_choice: Callable[[bool], None]) -> None:
+    """Vraag onderin het scherm om toestemming, zonder de pagina te blokkeren.
+
+    Zolang de gebruiker niets kiest, wordt er niets verstuurd. Beide antwoorden
+    zijn even groot; de volledige uitleg staat achter *Wat wordt er gedeeld?*.
+
+    Args:
+        active: Route van de huidige pagina.
+        on_choice: Wordt na een keuze aangeroepen.
+    """
+    with (
+        ui.row()
+        .classes("fixed items-center gap-x-4 gap-y-2 px-5 py-3")
+        .props('role=region aria-label="Foutmeldingen delen"')
+        .style(
+            "left:50%; transform:translateX(-50%); bottom:16px; z-index:3000;"
+            "width:max-content; max-width:calc(100vw - 32px); background:#fff;"
+            "border-radius:20px; box-shadow:0 12px 40px rgba(20,24,60,.2);"
+            f"border:1px solid {theme.LINE};"
+        )
+    ) as bar:
+
+        def _choose(choice: bool) -> None:
+            bar.set_visibility(False)
+            _save_choice(choice, active, on_choice)
+
+        def _explained(choice: bool) -> None:
+            bar.set_visibility(False)
+            on_choice(choice)
+
+        with ui.column().classes("gap-0"):
+            ui.label("Mogen we een foutmelding ontvangen als de tool vastloopt?").classes(
+                "text-sm font-semibold"
+            )
+            ui.label("Je data gaat nooit mee.").classes("text-xs").style(
+                f"color:{theme.MUTED}"
+            )
+        with ui.row().classes("items-center gap-2"):
+            ui.button(
+                "Wat wordt er gedeeld?",
+                on_click=lambda: open_consent_dialog(active, on_choice=_explained),
+            ).props("flat dense")
+            ui.button("Nee, niet delen", on_click=lambda: _choose(False)).props(
+                "outline dense"
+            )
+            ui.button("Ja, delen", on_click=lambda: _choose(True)).props("outline dense")
+
+
 def consent_toggle(active: str) -> None:
     """Schakelaar *Foutmeldingen delen* met i-knop, onderaan de zijbalk.
 
-    Zolang er nog geen keuze is, opent hier ook de vraag
-    (:func:`open_consent_dialog`), op de eerste pagina die je opent.
+    Zolang er nog geen keuze is, verschijnt hier ook de vraag
+    (:func:`show_consent_bar`), op de eerste pagina die je opent.
 
     Args:
         active: Route van de huidige pagina.
@@ -277,7 +325,7 @@ def consent_toggle(active: str) -> None:
         ui.button(
             icon="info_outline",
             on_click=lambda: open_consent_dialog(
-                active, at_start=False, on_choice=_set_switch
+                active, on_choice=_set_switch
             ),
         ).props("flat round dense size=sm color=grey-7").tooltip(
             "Wat wordt er gedeeld?"
@@ -301,7 +349,7 @@ def consent_toggle(active: str) -> None:
         # Hier is de browser verbonden, dus app.storage.tab is beschikbaar.
         if should_ask_in_tab(user_settings(), app.storage.tab):
             mark_asked_in_tab(app.storage.tab)
-            open_consent_dialog(active, at_start=True, on_choice=_set_switch)
+            show_consent_bar(active, on_choice=_set_switch)
 
     # Pas als de browser verbonden is: tab-opslag bestaat pas dan, en een losse
     # HTTP-aanvraag telt zo niet mee.

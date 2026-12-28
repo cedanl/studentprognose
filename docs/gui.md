@@ -44,21 +44,25 @@ Open daarna [http://localhost:8080](http://localhost:8080) in je browser.
 
 ## Direct proberen (demo)
 
-De startpagina opent met het beeldmerk van Studentprognose — een diploma-baret
-boven een stijgende pijl — en een korte waardepropositie met de belangrijkste
-toepassingen van instroom-prognoses.
+De grafiek op de startpagina laat met verzonnen cijfers zien hoe de marge smaller
+wordt van oktober tot september. Beweeg of sleep over de grafiek, of gebruik de
+pijltjestoetsen, om per maand de prognose en de marge te zien.
 
 Op de startpagina staat een knop **"Probeer direct met demodata"**. Die zet
 automatisch een tijdelijk project op, downloadt de demodataset en draait het
-CWF-model (collegejaar 2024, week 6), inclusief de interactieve dashboards — allemaal met live voortgang. Voor de snelheid beperkt de demo zich tot
-een subset (Master, Niet-EER). Na afloop open je met één klik het
-resultatenoverzicht, met per opleiding de prognose, het interval en het
-betrouwbaarheidslabel. Week 6 is vroeg in de aanmeldcyclus, dus verwacht vooral
-Oranje en Rood. Ideaal om de tool te verkennen zonder eigen data.
+CWF-model voor collegejaar 2024, voor de even weken van week 2 tot en met 22.
+Je volgt de voortgang live, per voorspelde week, en komt daarna vanzelf op
+*Resultaten*. Daar kun je het seizoen afspelen en zie je de prognose
+verschuiven en de marge smaller worden. Vroeg in het jaar zijn de meeste labels
+Oranje en Rood; later komt er meer Groen bij.
 
-Bovenaan de resultaten van de demo staan drie vervolgstappen: week 6 vergelijken
-met week 20 (beide weken staan dan klaar op *Uitvoeren*), het filter aanpassen, of
-een project opzetten met je eigen data.
+Voor de snelheid beperkt de demo zich tot een deel van de opleidingen (Master,
+Niet-EER). Hij rekent elf weken tegelijk uit omdat dat nauwelijks langer duurt
+dan één week: de meeste tijd zit in het voorbewerken van de data.
+
+Onderaan de resultaten van de demo staan drie vervolgstappen: een jaar voorspellen
+dat nog loopt (2026, week 6, 10, 14 en 18 staan dan klaar op *Uitvoeren*), het
+filter aanpassen, of een project opzetten met je eigen data.
 
 Tijdens het downloaden zie je hoeveel procent binnen is. Lukt de download niet
 (bijvoorbeeld door een trage of wegvallende verbinding), dan stopt hij na hooguit
@@ -84,7 +88,9 @@ De interface leidt je langs vier stappen, in volgorde:
    herkomst en examentypes je draait. Wijzigingen worden kort na het typen
    automatisch bewaard; met **"Volgende"** sla je expliciet op en ga je door naar
    de volgende stap.
-3. **Uitvoeren** — start de voorspelling en volg de voortgang live.
+3. **Uitvoeren** — start de voorspelling en volg de voortgang live. De
+   technische log staat ingeklapt onder de voortgang en opent vanzelf als een run
+   mislukt.
 4. **Resultaten** — bekijk een overzicht van de voorspellingen.
 
 !!! warning "Kies je instelling"
@@ -116,29 +122,23 @@ staat de modus op *CWF*. De **Resultaten**-pagina toont elke opleiding als **naa
 ook het predictie-interval en het betrouwbaarheidslabel (Groen/Oranje/Rood). Zie
 [Resultaten bekijken](#resultaten-bekijken) voor wat je op die pagina kunt doen.
 
-Nieuwe gebruikers volgen deze stappen van boven naar beneden; de stap-indicator
-bovenaan toont waar je bent. Terugkerende gebruikers springen via de zijbalk
-direct naar de gewenste pagina. Stappen die een project vereisen zijn
-uitgeschakeld tot je er een hebt gekozen, zodat je nooit vastloopt.
+De zijbalk toont de stappen in volgorde. Een **vinkje** betekent dat een stap is
+afgerond: *Project* na het aanmaken, *Configuratie* nadat je hebt opgeslagen, en
+*Uitvoeren* en *Resultaten* zodra er een voorspelling is gedraaid. Je kunt altijd
+direct naar een andere stap springen. Stappen die een project vereisen zijn
+uitgeschakeld tot je er een hebt gekozen, zodat je nooit vastloopt. Bovenaan de
+zijbalk staat welk project open is. Op een smal scherm open je de zijbalk met de
+menuknop linksboven.
 
-De zijbalk laat bovendien zien hoe ver je bent: **afgeronde** stappen staan zwart
-met een vinkje; stappen die je **nog moet doen** en losse hulpmiddelen (zoals
-*Benchmark & tune*) staan grijs, maar blijven klikbaar. Alleen *Start* en reeds
-afgeronde stappen zijn dus zwart. Een stap geldt als afgerond zodra hij zijn
-resultaat heeft opgeleverd — *Project* na het aanmaken, *Configuratie* nadat je
-hebt opgeslagen, en *Uitvoeren* en *Resultaten* zodra er een voorspelling is
-gedraaid.
+Er kan maar één project tegelijk actief zijn. Staat er een project open, dan toont
+de startpagina **"Bekijk resultaten"** of **"Ga verder"** in plaats van de
+demoknop. Met **"Opnieuw beginnen"** sluit je het project en start je de demo of
+een eigen project. Om dezelfde reden ligt in stap 1 (**"Project"**) de projectmap
+vast nadat je die hebt aangemaakt: de mapkiezer verdwijnt, maar je kunt er nog wél
+je modus kiezen en databestanden uploaden of vervangen. Een andere projectmap
+kiezen doe je via de knop **"Reset"** rechtsboven.
 
-Er kan maar één project tegelijk actief zijn. Zodra je een projectmap hebt
-opgezet, staan de start-knoppen (**"Project opzetten"** en **"Probeer direct met
-demodata"**) uitgeschakeld — een klik legt uit dat er al een project loopt. Om
-dezelfde reden ligt in stap 1 (**"Project"**) de projectmap vast nadat je die hebt
-aangemaakt: de mapkiezer verdwijnt, maar je kunt er nog wél je modus kiezen en
-databestanden uploaden of vervangen. Een andere projectmap kiezen of opnieuw
-beginnen doe je via de knop **"Reset"** rechtsboven (of de reset-knop in dat
-uitlegvenster).
-
-Op de **Uitvoeren**-pagina toont een **Dataverdeling**-kaart hoe je jaren
+Op de **Uitvoeren**-pagina toont de kaart **Van welke jaren leert het model?** hoe je jaren
 verdeeld worden over traindata, backtest en prognose. Het traindata-bereik is
 geen vaste waarde maar wordt automatisch afgeleid uit je eigen data: het is de
 **overlap tussen de jaren in je telbestanden en die in het oktober-bestand** —
@@ -161,6 +161,10 @@ geen effect). Ook de snelknop *COVID-jaren uitsluiten* verschijnt alleen als je
 data 2020 of 2021 dekt. Zolang je nog geen tel- én oktober-bestand hebt
 geüpload, is er geen bereik bekend en meldt de sectie dat je die bestanden eerst
 moet uploaden.
+
+Instellingen die je zelden nodig hebt (*Jaren overslaan*, de ETL overslaan,
+waarschuwingen onderdrukken en het commando dat de GUI uitvoert) staan ingeklapt
+onder **Meer opties**.
 
 De **Uitvoeren**-pagina voorkomt combinaties die de pipeline niet kan draaien,
 zodat je niet pas na een mislukte run ontdekt dat iets niet kan:
@@ -188,9 +192,9 @@ model en het eindoverzicht (zie
 ze opnieuw maakt, horen ze altijd bij je laatste voorspelling.
 
 Die uitsluiting is ook zichtbaar op het moment dat je de voorspelling start:
-bovenaan de **Uitvoeren**-pagina staat een uitklapbare sectie **"Uitgesloten
-jaren"** met de actieve jaren (of expliciet "geen") en een link terug naar de
-configuratie om ze te wijzigen. In de **Dataverdeling**-kaart eronder krijgen
+bovenaan de **Uitvoeren**-pagina staat dan een uitklapbare sectie **"Uitgesloten
+jaren"** met de actieve jaren en een link terug naar de configuratie om ze te
+wijzigen. Zijn er geen jaren uitgesloten, dan staat dat onder *Meer opties*. In de kaart *Van welke jaren leert het model?* eronder krijgen
 uitgesloten jaren die binnen het traindata-bereik vallen bovendien een
 gearceerde markering op de tijdlijn, zodat je vóór het starten van een run in
 één oogopslag ziet welke jaren buiten de training vallen.
@@ -260,35 +264,53 @@ afgerond collegejaar en zet de tabel het CWF-model af tegen de naïeve
 voorspelling (instroom van vorig jaar).
 
 De pagina **Methodologie** (via de startpagina) beschrijft alle vier de sporen en
-toont ze in het stroomdiagram; het CWF-model staat daar als eigen band die direct
-naar de voorspelde instroom loopt.
+toont ze in een bewegend schema. Het CWF-model staat bovenaan, omdat dat het
+aanbevolen model is.
 
 ## Resultaten bekijken
 
-**Kies jaar en week.** Bevat je run meerdere collegejaren of voorspelweken, dan
-kies je bovenaan welke je bekijkt. De pagina opent met het laatste jaar en de
-laatste week daarvan. Tegels, tabel en totalen gaan altijd over die ene keuze:
-voorspellingen uit verschillende weken gaan over dezelfde studenten en mag je dus
-niet optellen.
+**Kies jaar en week.** De pagina opent met het laatste jaar en de laatste week
+daarvan. Bevat je run meerdere weken, dan loop je er met de **weekschuif**
+doorheen, of je speelt het seizoen af met de knop ernaast. Alle cijfers, grafieken
+en tabelrijen gaan over die ene week: voorspellingen uit verschillende weken gaan
+over dezelfde studenten en mag je dus niet optellen.
 
-**Totale voorspelling.** De eerste tegel telt alle voorspellingen van het gekozen
+**Totale voorspelling.** Het grote getal telt alle voorspellingen van het gekozen
 jaar en de gekozen week op. Is de werkelijke instroom van al die rijen bekend, dan
-staat die eronder. Combinaties zonder voorspelling tellen niet mee; de pagina meldt
-hoeveel dat er zijn. Er staat bewust geen interval bij het totaal: de intervallen
-gelden per opleiding × herkomst × examentype en zijn niet op te tellen.
+staat die eronder, met de afwijking. Combinaties zonder voorspelling tellen niet
+mee; de pagina meldt hoeveel dat er zijn. De grafiek ernaast laat zien hoe het
+totaal per week verschoof. De as begint niet bij 0, zodat verschillen tussen weken
+zichtbaar zijn; lees dus de getallen, niet alleen de helling.
+
+Er staat bewust geen marge bij het totaal: de intervallen gelden per opleiding ×
+herkomst × examentype en zijn niet op te tellen. In plaats daarvan zie je de
+**marge bij een doorsnee opleiding**: de mediaan van de breedte van het interval,
+als deel van de prognose. Bij 41% is het interval van een opleiding met 100
+voorspelde studenten dus ongeveer 41 studenten breed.
+
+**Betrouwbaarheid.** De balk telt hoeveel opleidingen het label Groen, Oranje en
+Rood hebben in de gekozen week.
+
+**Grafiek per opleiding.** De grafiek toont de grootste twaalf opleidingen uit je
+selectie: de prognose (blauwe stip), het interval (balk in de kleur van het label)
+en, als die bekend is, de werkelijke instroom (oranje ruit). Ligt de ruit buiten de
+balk, dan viel de uitkomst buiten het interval. De volgorde en de as blijven
+gelijk als je van week wisselt, zodat je de beweging per opleiding kunt volgen.
 
 **Zoeken en filteren.** Zoek op naam of code en filter op herkomst, examentype en,
 bij een CWF-run, het label. Onder de filters staan het aantal rijen en het totaal
-van je selectie. De filters gelden alleen voor de tabel, niet voor de tegels.
+van je selectie. De filters gelden voor de grafiek per opleiding en de tabel, niet
+voor het totaal bovenaan.
 
-**Uitleg bij de tabel.** Het blok *Hoe lees je deze tabel?* legt het label, het
+**Uitleg bij de tabel.** Het blok *Hoe lees je de marge, het label en de MAPE?* legt het label, het
 interval en de MAPE uit, met de grenzen uit jouw configuratie. Label en MAPE kunnen
 een andere kleur hebben: het label zegt **vooraf** hoe zeker de voorspelling is, de
 MAPE **achteraf** hoe goed hij was.
 
-**Detailvenster.** Klik op een opleiding voor:
+**Zijpaneel.** Klik op een opleiding, in de grafiek of in de tabel, voor:
 
-- de voorspelling naast de werkelijke instroom, met het interval als foutbalk;
+- de voorspelling, de werkelijke instroom en het interval, en bij meerdere weken
+  het verloop daarvan;
 - een toelichting op het label. De uitvoer bevat wel de vulgraad, maar niet de
   fouten uit eerdere jaren. Ligt het niet aan de vulgraad, dan noemt de toelichting
   daarom de redenen die overblijven. Bij een voorspelling van 0 studenten is het
@@ -514,10 +536,11 @@ opent **"Open in mail"** je eigen mailprogramma met een kant-en-klaar bericht aa
 ## Foutmeldingen delen
 
 De eerste keer dat je de GUI in je browser opent (in de gehoste versie: de
-eerste keer in je eigen werkruimte), vraagt een venster, nog vóór
+eerste keer in je eigen werkruimte), vraagt een balk onderin, nog vóór
 je een project kiest, of je technische foutmeldingen (zonder data) met CEDA wilt
-delen. Het venster laat zien wat er wel en niet wordt verstuurd, en je kiest ja
-of nee. Na je keuze komt de vraag niet meer terug, ook niet na "nee" of in een
+delen. Je kiest ja of nee; via *Wat wordt er gedeeld?* lees je eerst wat er wel en
+niet wordt verstuurd. De balk houdt je niet tegen: zolang je niet kiest, wordt er
+niets verstuurd. Na je keuze komt de vraag niet meer terug, ook niet na "nee" of in een
 nieuw tabblad.
 
 De keuze wordt overgenomen in elk project dat je in de GUI opent, aanmaakt of

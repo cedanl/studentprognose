@@ -307,11 +307,10 @@ class _RunView:
         )
         border_color = theme.NEGATIVE if years else "#e0e0e0"
         with ui.expansion(label, icon="block" if years else "check_circle").classes(
-            "w-full mb-4"
+            "w-full"
         ).style(
-            "background: white; border-radius: 10px; overflow: hidden; "
-            f"border: 1px solid {border_color}30; border-left: 4px solid {border_color}; "
-            "box-shadow: 0 1px 5px rgba(0,0,0,0.05);"
+            "background: white; border-radius: 14px; overflow: hidden; "
+            f"border: 1px solid {border_color}40;"
         ):
             if years:
                 ui.label(
@@ -329,7 +328,7 @@ class _RunView:
                         ):
                             ui.label(str(y)).classes(
                                 "text-sm font-medium font-mono"
-                            ).style(f"color: {theme.WARNING}")
+                            ).style(f"color: {theme.WARNING_TEXT}")
             else:
                 ui.label(
                     "Er zijn geen probleemjaren (bijv. COVID) uitgesloten van de "
@@ -354,10 +353,9 @@ class _RunView:
         codes = [str(c) for c in (self._config.get("institution_filter") or [])]
         names = [institution_label(c) for c in codes]
         color = theme.ACCENT if codes else theme.WARNING
-        with ui.row().classes("w-full items-center gap-3 no-wrap mb-4 px-4 py-3").style(
-            "background: white; border-radius: 10px; "
-            f"border: 1px solid {color}30; border-left: 4px solid {color}; "
-            "box-shadow: 0 1px 5px rgba(0,0,0,0.05);"
+        with ui.row().classes("w-full items-center gap-3 no-wrap px-5 py-3 sp-banner").style(
+            "background: white; border-radius: 18px; "
+            f"border: 1px solid {theme.LINE};"
         ):
             ui.icon("account_balance" if codes else "warning_amber").classes(
                 "text-xl"
@@ -384,10 +382,13 @@ class _RunView:
 
     def _build(self) -> None:
         self._institution_banner()
-        self._excl_years_banner()
+        # Uitgesloten jaren raken de uitkomst, dus die staan altijd in beeld. Zijn
+        # ze er niet, dan volstaat een regel bij de extra opties.
+        if self._excluded_years:
+            self._excl_years_banner()
 
         with ui.card().classes("w-full"):
-            with ui.grid(columns=2).classes("w-full gap-4"):
+            with ui.grid(columns=2).classes("w-full gap-4 sp-form-grid"):
 
                 # ── Dataset ─────────────────────────────────────────────────
                 # Alleen-lezen: de modus kies je in 1. Project (wizard), zodat
@@ -473,20 +474,6 @@ class _RunView:
                     self._weeks_error.set_visibility(False)
                     self._weeks.on_value_change(lambda _e: self._on_weeks_change())
 
-                # ── Jaren overslaan — max afhankelijk van jarenselectie ──────
-                with ui.column().classes("w-full gap-0"):
-                    self._skip_years = ui.number(
-                        "Jaren overslaan (backtesting)",
-                        value=self._settings["skip_years"],
-                        min=0,
-                    ).classes("w-full")
-                    self._skip_years.tooltip(
-                        "Aantal jaren vóór het prognosejaar dat als testset wordt "
-                        "achtergehouden voor backtesting. 0 = geen backtest."
-                    )
-                    self._skip_hint = ui.label("").classes("text-xs opacity-60 mt-0.5")
-                    self._skip_years.on_value_change(lambda _e: self._update_preview())
-
             # ── Dataset-hint ─────────────────────────────────────────────────
             with ui.row().classes("items-start gap-2 w-full no-wrap"):
                 self._dataset_hint_icon = (
@@ -503,35 +490,9 @@ class _RunView:
             self._conflict_label.set_visibility(False)
             self._update_dataset_hint()
 
-            # ── Checkboxen ──────────────────────────────────────────────────
-            with ui.row().classes("w-full gap-6 mt-2"):
-                self._noetl = ui.checkbox(
-                    "ETL overslaan", value=self._settings["noetl"]
-                )
-                self._noetl.tooltip(
-                    "Sla ETL én validatie over (--noetl). "
-                    "Gebruik dit alleen als de data al eerder is verwerkt."
-                )
-                self._no_warnings = ui.checkbox(
-                    "Waarschuwingen onderdrukken", value=self._settings["no_warnings"]
-                )
-                self._no_warnings.tooltip(
-                    "Onderdruk UserWarning-meldingen over historisch realisme en ontbrekende "
-                    "lag-fallback (--no-warnings). Gebruik dit als de warnings bekend zijn. "
-                    "Problemen die de run normaal zouden stoppen, blijven altijd zichtbaar."
-                )
-                for cb in (self._noetl, self._no_warnings):
-                    cb.on_value_change(lambda _e: self._update_preview())
-            ui.label(
-                "Elke run maakt ook de interactieve dashboards; je opent ze via "
-                "Resultaten. Gevonden datakwaliteitsproblemen verschijnen in het "
-                "logboek; de run gaat dan toch door, omdat de GUI geen vragen "
-                "tussendoor kan stellen."
-            ).classes("text-xs opacity-60")
-
         # ── Dataverdeling-visualisatie ────────────────────────────────────────
-        with ui.card().classes("w-full pr-16"):
-            section_title("Dataverdeling", "Traindata · backtest · prognose")
+        with ui.card().classes("w-full"):
+            ui.label("Van welke jaren leert het model?").classes("font-semibold")
             self._viz_html = ui.html("").classes("w-full")
             with ui.row().classes("items-start gap-1.5 mt-2 no-wrap"):
                 ui.icon(
@@ -543,15 +504,75 @@ class _RunView:
                     "text-xs opacity-70 leading-snug"
                 )
 
-        # ── Live command-preview ──────────────────────────────────────────────
-        with ui.card().classes("w-full bg-grey-2"):
-            ui.label("Commando").classes("text-xs uppercase opacity-60")
-            self._preview = ui.label("").classes("font-mono text-sm break-all")
+        # ── Meer opties ──────────────────────────────────────────────────────
+        # Zelden nodig; open als er iets van de standaard afwijkt.
+        changed = bool(
+            self._settings["skip_years"]
+            or self._settings["noetl"]
+            or self._settings["no_warnings"]
+        )
+        with ui.card().classes("w-full").style("padding:8px 24px"):
+            with (
+                ui.expansion("Meer opties", icon="tune", value=changed)
+                .props("dense")
+                .classes("w-full py-2"),
+                ui.column().classes("w-full gap-4 pt-3"),
+            ):
+                # ── Jaren overslaan — max afhankelijk van jarenselectie ──────
+                with ui.column().classes("w-full max-w-md gap-0"):
+                    self._skip_years = ui.number(
+                        "Jaren overslaan (backtesting)",
+                        value=self._settings["skip_years"],
+                        min=0,
+                    ).classes("w-full")
+                    self._skip_years.tooltip(
+                        "Aantal jaren vóór het prognosejaar dat als testset wordt "
+                        "achtergehouden voor backtesting. 0 = geen backtest."
+                    )
+                    self._skip_hint = ui.label("").classes("text-xs opacity-60 mt-0.5")
+                    self._skip_years.on_value_change(lambda _e: self._update_preview())
+
+                # ── Checkboxen ──────────────────────────────────────────────────
+                with ui.row().classes("w-full gap-6 mt-2"):
+                    self._noetl = ui.checkbox(
+                        "ETL overslaan", value=self._settings["noetl"]
+                    )
+                    self._noetl.tooltip(
+                        "Sla ETL én validatie over (--noetl). "
+                        "Gebruik dit alleen als de data al eerder is verwerkt."
+                    )
+                    self._no_warnings = ui.checkbox(
+                        "Waarschuwingen onderdrukken", value=self._settings["no_warnings"]
+                    )
+                    self._no_warnings.tooltip(
+                        "Onderdruk UserWarning-meldingen over historisch realisme en ontbrekende "
+                        "lag-fallback (--no-warnings). Gebruik dit als de warnings bekend zijn. "
+                        "Problemen die de run normaal zouden stoppen, blijven altijd zichtbaar."
+                    )
+                    for cb in (self._noetl, self._no_warnings):
+                        cb.on_value_change(lambda _e: self._update_preview())
+                ui.label(
+                    "Elke run maakt ook de interactieve dashboards; je opent ze via "
+                    "Resultaten. Gevonden datakwaliteitsproblemen verschijnen in het "
+                    "logboek; de run gaat dan toch door, omdat de GUI geen vragen "
+                    "tussendoor kan stellen."
+                ).classes("text-xs opacity-60")
+
+                if not self._excluded_years:
+                    self._excl_years_banner()
+
+                with ui.column().classes("w-full gap-1 p-4 rounded-xl").style(
+                    f"background:{theme.PAGE}"
+                ):
+                    ui.label("Zelfde run vanaf de opdrachtregel").classes(
+                        "text-xs font-semibold"
+                    )
+                    self._preview = ui.label("").classes("font-mono text-sm break-all")
 
         with ui.row().classes("items-center gap-3"):
             self._start_btn = ui.button(
                 "Start voorspelling", icon="play_arrow", on_click=self._confirm
-            ).props("unelevated")
+            ).props("unelevated size=16px")
             self._result_slot = ui.row().classes("items-center gap-2")
 
         self._progress = ProgressCard()
@@ -751,10 +772,9 @@ class _RunView:
             err_dialog.open()
             return
 
-        command = process.preview_command(self._current_args())
         with ui.dialog() as dialog, ui.card():
             ui.label("Deze voorspelling uitvoeren?").classes("text-lg font-medium")
-            ui.label(command).classes("font-mono text-sm break-all")
+            ui.label(self._summary()).classes("text-sm")
 
             async def _run_confirmed() -> None:
                 # Sluit de dialoog en start de run; als async handler zodat de
@@ -766,6 +786,16 @@ class _RunView:
                 ui.button("Annuleren", on_click=dialog.close).props("flat")
                 ui.button("Uitvoeren", on_click=_run_confirmed).props("unelevated")
         dialog.open()
+
+    def _summary(self) -> str:
+        """Vat de run samen in gewone taal, voor de bevestiging."""
+        years = ", ".join(str(y) for y in sorted(self._years.value or []))
+        weeks = (self._weeks.value or "").strip()
+        when = f"week {', '.join(weeks.split()).replace(':', ' t/m ')}" if weeks else "alle weken"
+        return (
+            f"{self._dataset.value}-model voor collegejaar {years}, {when}. Een "
+            "geslaagde run vervangt de vorige resultaten van dit project."
+        )
 
     async def _start(self) -> None:
         self._persist()

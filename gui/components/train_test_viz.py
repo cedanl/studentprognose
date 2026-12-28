@@ -263,11 +263,13 @@ def render_v1(
     # ── Peildatum-badge (week) ───────────────────────────────────────────────
     week_badge = ""
     if week_num is not None:
+        more = len((weeks_str or "").split()) > 1
+        week_text = f"vanaf&nbsp;week&nbsp;{week_num}" if more else f"week&nbsp;{week_num}"
         week_badge = (
             f'<span style="flex-shrink:0; display:inline-flex; align-items:center; gap:4px;'
             f' background:#f4f4f4; border:1px solid #e2e2e2; border-radius:20px;'
             f' padding:2px 9px 2px 6px; font-size:10px; color:{_MU}; white-space:nowrap;">'
-            f'<span style="font-size:11px;">&#128197;</span> week&nbsp;{week_num}'
+            f'{week_text}'
             f'</span>'
         )
 

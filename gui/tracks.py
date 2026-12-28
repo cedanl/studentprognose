@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 #: Aanbevolen spoor voor wie twijfelt.
-RECOMMENDED = "Beide"
+RECOMMENDED = "CWF"
 
 #: Documentatie over de methodologie (achtergrond bij de sporen).
 DOCS_URL = "https://cedanl.github.io/studentprognose/methodologie/"
@@ -48,7 +48,7 @@ TRACKS: list[Track] = [
         "Beide",
         "merge_type",
         "combineert het cumulatieve en individuele spoor tot één "
-        "ensemble-voorspelling — meestal het nauwkeurigst.",
+        "ensemble-voorspelling.",
     ),
     Track(
         "CWF",

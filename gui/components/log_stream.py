@@ -46,7 +46,7 @@ class ProcessPanel:
         """Maak een procespaneel.
 
         Args:
-            show_log: Toon de live-log (dark scrollbox). Zet uit als de
+            show_log: Toon de live-log (ingeklapt; opent bij een fout). Zet uit als de
                 aanroeper zelf al voortgang/feedback toont (bv. de wizard).
             show_status: Toon de statusbadge ('Nog niet gestart', 'Bezig…', …)
                 met stop-knop.
@@ -61,6 +61,7 @@ class ProcessPanel:
         self._cancel_wait: asyncio.Event | None = None
         self._error_slot: ui.element
         self._log: ui.log | None = None
+        self._log_box: ui.expansion | None = None
         self._all_lines: list[str] = []
         self._build()
 
@@ -80,9 +81,16 @@ class ProcessPanel:
                     ).props("flat color=negative")
                     self._stop_btn.set_visibility(False)
             if self._show_log:
-                self._log = ui.log(max_lines=2000).classes(
-                    "w-full h-64 bg-grey-10 text-white rounded p-2 text-xs"
+                # Ingeklapt en pas zichtbaar tijdens een run: de voortgang staat
+                # al in beeld. Bij een fout gaat de log vanzelf open.
+                self._log_box = ui.expansion("Technische log", icon="terminal").classes(
+                    "w-full"
                 )
+                self._log_box.set_visibility(False)
+                with self._log_box:
+                    self._log = ui.log(max_lines=2000).classes(
+                        "w-full h-64 bg-white rounded-xl p-3 text-xs"
+                    ).style(f"color: {theme.INK}; border: 1px solid {theme.LINE}")
             self._error_slot = ui.column().classes("w-full")
 
     def _set_status(self, state: str) -> None:
@@ -163,6 +171,8 @@ class ProcessPanel:
         self._error_slot.clear()
         if self._log is not None:
             self._log.clear()
+            self._log_box.set_visibility(True)
+            self._log_box.close()
         self._all_lines = []
         self._stopped = False
         self._timed_out = False
@@ -298,7 +308,13 @@ class ProcessPanel:
                 # krijgt zo het onderdeel "gui" i.p.v. "cli".
                 # In hostmodus zonder de hostinstellingen (geheimen) en met
                 # een begrensd aantal rekenkernen per run (#350).
-                env={**hosting.subprocess_env(), COMPONENT_ENV: "gui"},
+                # PYTHONUNBUFFERED: anders komt de uitvoer pas aan het eind
+                # binnen en staat de voortgang al die tijd stil.
+                env={
+                    **hosting.subprocess_env(),
+                    COMPONENT_ENV: "gui",
+                    "PYTHONUNBUFFERED": "1",
+                },
                 # Eigen procesgroep, zodat stoppen ook de parallelle werkers
                 # van de pipeline beëindigt (genegeerd op Windows).
                 start_new_session=hosting.is_hosted(),
@@ -397,6 +413,8 @@ class ProcessPanel:
 
     def _render_error(self, raw: str) -> None:
         """Toon een actiegerichte foutmelding onder de log."""
+        if self._log_box is not None:
+            self._log_box.open()
         friendly = humanize_error(raw)
         self._render_error_banner(friendly.message, friendly.hint)
 

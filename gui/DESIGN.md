@@ -9,19 +9,11 @@ Wijzig tokens in `gui/theme.py`, niet los in pagina's. Gebruik de componenten ui
 
 ## 1. Navigatiestructuur
 
-Twee modi naast elkaar, beide gevoed door één model in `gui/nav.py`:
-
-**Wizard-flow** (nieuwe gebruikers) — lineaire progressie met stap-indicator:
-
-```
-[1: Project] → [2: Configuratie] → [3: Filteren] → [4: Uitvoeren] → [5: Resultaten]
-```
-
-De stepper (`layout._stepper`) toont afgeronde stappen met een groen vinkje, de
-huidige stap gemarkeerd, en komende stappen grijs.
-
-**Vrije navigatie** (terugkerende gebruikers) — de zijbalk (`layout._drawer`) geeft
-directe toegang tot alle pagina's plus de losse tools (Benchmark & tune).
+Er is één navigatie: de zijbalk (`layout._drawer`), gevoed door `gui/nav.py`. Hij
+toont de vier stappen in volgorde (Project → Configuratie → Uitvoeren →
+Resultaten), met een vinkje bij wat klaar is, plus de losse tools. Zet geen tweede
+stap-indicator of terugknop op een pagina. Onder 1024 px gaat de zijbalk dicht en
+opent hij met de menuknop.
 
 **Toegankelijkheidsregels voor navigatie-items:**
 
@@ -35,34 +27,37 @@ Zo ziet de gebruiker altijd de volledige flow, zonder ooit in een 404 te lopen.
 
 ## 2. Kleur & typografie — CEDA/Npuls-huisstijl
 
-Bron van de tokens: `gui/theme.py`, in lijn met de gedeelde organisatie-
-stylesheet [`cedanl/.github`](https://github.com/cedanl/.github) →
-`docs/stylesheets/extra.css`. Het merk is **zwart primair, wit als achtergrond,
-npuls-oranje als accent**, met de Npuls-secundaire kleuren voor reeksen/status.
+Bron van de tokens: `gui/theme.py`. Globale opmaak (lettertype, knoppen, kaarten,
+tabellen, labels) staat in `gui/components/style.py`.
 
 | Token | Waarde | Gebruik |
 |-------|--------|---------|
-| `PRIMARY` | `#000000` (zwart) | App-bar, tekst, primaire knoppen |
-| `ACCENT` | `#DD784B` (npuls-oranje) | Accenten, actieve navigatie/stepper/tabs, hero, links |
-| `SECONDARY` | `#3D68EC` (npuls-blauw) | Secundaire highlights, KPI-iconen |
-| `POSITIVE` | `#00AF81` (npuls-groen) | Succes, lage voorspelfout, winnend model |
-| `WARNING` | `#E6A020` (amber) | Waarschuwing, matige fout |
-| `NEGATIVE` | `#C0392B` (rood) | Fout, hoge voorspelfout |
-| `INFO` | `#3D68EC` (npuls-blauw) | Bezig, neutrale info |
+| `PRIMARY` / `ACCENT` | `#3D68EC` (npuls-blauw) | Knoppen, links, actieve navigatie, de prognose in grafieken |
+| `HIGHLIGHT` | `#DD784B` (npuls-oranje) | Woordmerk, de werkelijke instroom in grafieken |
+| `NPULS_PINK`, `TINT_*` | roze en lichte tinten | Hero en vlakken achter tekst en iconen |
+| `POSITIVE` | `#00AF81` (npuls-groen) | Succes, label Groen, lage fout |
+| `WARNING` | `#E6A020` (amber) | Label Oranje en waarschuwingsiconen; **niet** voor tekst |
+| `WARNING_TEXT` | `#8A5A00` | Waarschuwingstekst (amber op wit is niet leesbaar) |
+| `NEGATIVE` | `#C0392B` (rood) | Fout, label Rood |
+| `INK` / `MUTED` | bijna zwart / grijs | Tekst en toelichting |
 
-Grafieken gebruiken `CHART_SEQUENCE` (oranje → blauw → groen → geel → paars) en
-de MAPE-buckets `MAPE_GOOD`/`MAPE_MEDIUM`/`MAPE_BAD` (groen/oranje/rood).
+**Merkregels**: blauw is waar je op klikt. Zwart is alleen voor tekst, nooit een
+vlak. Kleur is nooit de enige drager van betekenis: een label heeft een stip én
+tekst (`style.pill_html`), en prognose en werkelijk verschillen ook in vorm.
 
-**Merkregel**: zwart draagt de structuur en primaire acties (hoog contrast,
-premium); oranje is gereserveerd voor accenten en actieve staten. Meng deze
-rollen niet — een oranje vlak signaleert "hier ben je / let hierop", niet een
-standaardknop.
+**Grafieken** maak je met ECharts (`ui.echart`); de opties staan als pure functies
+in `gui/components/charts.py`. Houd het aantal reeksen, de rijvolgorde en de as
+gelijk als alleen de week wijzigt, dan beweegt de grafiek mee. Namen in tooltips
+komen uit gebruikersbestanden en gaan altijd door `esc`.
 
-**Assets** (`gui/assets/`, geserveerd op `/gui-assets`): `logo.svg` (app-bar-
-mark), `header.svg` (hero op de startpagina), `favicon.svg`. Allemaal zwart +
-npuls-oranje.
+**Beweging** ondersteunt een verandering (week, voortgang) en staat uit bij
+`prefers-reduced-motion`.
 
-- **Hiërarchie**: `text-3xl font-bold` (paginatitel) › `text-lg font-medium`
+**Assets** (`gui/assets/`, geserveerd op `/gui-assets`): `logo.svg`, `favicon.svg`,
+`npuls-logo.svg` en `fonts/` (Plus Jakarta Sans, OFL-licentie, zodat de GUI ook
+zonder internet klopt).
+
+- **Hiërarchie**: `states.section_title` (paginatitel) › `text-lg font-bold`
   (sectie) › `text-base` (body) › `text-sm opacity-70` (toelichting).
 - **Spacing**: 8px-grid via Quasar/Tailwind-classes (`gap-2`, `p-6`, …).
 - **Iconen**: Material Icons, consistent per concept (zie `nav.py`).
@@ -105,7 +100,9 @@ De volledige logregels blijven wél beschikbaar (uitklapbaar) voor wie ze wil zi
 
 | Component | Functie | Bron |
 |-----------|---------|------|
-| Paginaschil | `page_shell(active, title, show_stepper=)` | `components/layout.py` |
+| Paginaschil | `page_shell(active, title)` | `components/layout.py` |
+| Opmaak | `apply()`, `pill_html(label)` | `components/style.py` |
+| Grafieken | `programmes`, `season`, `applicants`, `model_errors` | `components/charts.py` |
 | Statusbadge | `status_badge(state)` | `components/states.py` |
 | Leegsituatie | `empty_state(icon, title, message, action_label, on_action)` | `components/states.py` |
 | Foutbanner | `error_banner(message, hint)` | `components/states.py` |
