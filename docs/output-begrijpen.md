@@ -201,7 +201,7 @@ Zonder `-d` draait het CWF-model en krijg je de pagina *Per opleiding* en het ei
 
 ### CWF-dashboard (`cwf/dashboard.html`)
 
-Bij `-d cwf`, de standaard. In het menu heet deze pagina **Per opleiding**. Bovenaan staat het blok **Prognose, marge en label**, het deel dat je bij een lopende prognose het meest gebruikt:
+Bij `-d cwf`, de standaard. In het menu heet deze pagina **Per opleiding**. Bovenaan staat het blok **Prognose, marge en label**, met het jaar van de prognose in de kop. Dit deel gebruik je bij een lopende prognose het meest:
 
 - **Tegels per label**: hoeveel prognoses Groen, Oranje en Rood zijn.
 - **Werkelijk binnen de marge**: hoe vaak de werkelijke instroom binnen de marge viel, voor de jaren waarvan die bekend is. Klopt de marge van 95%, dan ligt dit rond de 95%.
@@ -242,6 +242,9 @@ De modelpagina's (CWF, cumulatief en individueel) beantwoorden dezelfde vraag: *
 
 !!! info "Woorden op het dashboard en in deze uitleg"
     Het dashboard gebruikt gewone taal: **ernaast** is de WAPE, **te hoog of te laag** is de bias, en **evenveel als vorig jaar** is de naïeve voorspelling. In deze uitleg staan de vaktermen, zodat je ze in andere bronnen herkent.
+
+!!! note "Waarom staat het nieuwste jaar niet in het filter?"
+    Het filter **Getest collegejaar** bevat alleen jaren waarvan bekend is hoeveel studenten er echt begonnen. Alleen dan is te meten hoe ver het model ernaast zat. Voorspel je 2024, 2025 en 2026 en loopt je oktober-bestand tot en met 2025, dan kies je dus uit 2024 en 2025. De prognose voor 2026 staat wel op de pagina: bij CWF en op het eindoverzicht bovenaan, bij de andere modellen in de tabel per opleiding. Het blok bovenaan toont altijd het laatste voorspelde jaar. Alle jaren staan in de Excel-uitvoer.
 
 1. **Kerncijfers**: de fout per student (WAPE), de vergelijking met een naïeve voorspelling, de systematische afwijking (bias) en het aandeel opleidingen dat er hooguit 10% naast zat.
 2. **Fout naar opleidingsgrootte**: de WAPE per grootteklasse (< 25, 25–49, 50–99, 100–249 en ≥ 250 eerstejaars), naast de andere modellen van die modus en de naïeve voorspelling, met het aantal opleidingen (n) per klasse.

@@ -959,6 +959,34 @@ def test_payload_without_names_is_empty_mapping(output, studentcount):
     assert payload["names"] == {}
 
 
+def test_running_year_is_forecast_but_not_a_tested_year(studentcount):
+    """Zonder werkelijke instroom is er geen fout: het jaar staat niet in het filter."""
+    output = _cwf_output()
+    running = output[output["Collegejaar"] == output["Collegejaar"].max()].assign(
+        Collegejaar=2030, Aantal_studenten=float("nan")
+    )
+    payload = performance_page.build_payload(
+        pd.concat([output, running]), _cumulative(), studentcount, 2030, 10,
+        [str(w) for w in range(1, 53)], 38, track="cwf",
+    )
+    assert payload["meta"]["year"] == 2030
+    assert payload["performance"]["years"]
+    assert 2030 not in payload["performance"]["years"]
+    assert payload["performance"]["current"]
+
+
+def test_template_explains_why_the_running_year_is_missing():
+    from importlib.resources import files
+
+    html = files("studentprognose.output").joinpath("templates/performance.html").read_text(
+        encoding="utf-8"
+    )
+    assert "Getest collegejaar" in html
+    assert "We weten nog niet hoeveel studenten er echt beginnen" in html
+    # Beide paginasoorten moeten het blok een plek geven, anders is het verborgen.
+    assert html.count('"controls", "year-note"') == 2
+
+
 def test_template_shows_names_via_pname():
     """Elke plek waar de opleiding getoond wordt, gaat via pname()."""
     from importlib.resources import files

@@ -238,7 +238,7 @@ code.plain { background: none; padding: 0; }
     </section>
 
     <section data-block="controls" class="controls">
-      <label class="control" id="year-control">Collegejaar
+      <label class="control" id="year-control">Getest collegejaar
         <select id="year-filter"></select>
       </label>
       <label class="control" id="model-control">Model
@@ -248,6 +248,8 @@ code.plain { background: none; padding: 0; }
         <select id="origin-filter"></select>
       </label>
     </section>
+
+    <p data-block="year-note" class="view-note" id="year-note"></p>
 
     <p data-block="view-note" class="view-note" id="view-note" role="status"></p>
 
@@ -336,7 +338,7 @@ code.plain { background: none; padding: 0; }
     </section>
 
     <article data-block="cwf" class="card" id="cwf-card" hidden>
-      <h2>Prognose, marge en label</h2>
+      <h2 id="cwf-title">Prognose, marge en label</h2>
       <p class="lede">Per opleiding en herkomst. De marge is het gebied waar de instroom naar verwachting in 95 van de
         100 gevallen binnen valt. <b>Groen</b>: bijna alle aanmeldingen zijn binnen en het model zat in eerdere jaren
         steeds dichtbij. <b>Oranje</b>: een bruikbare indicatie. <b>Rood</b>: wees voorzichtig, want het is nog vroeg,
@@ -459,8 +461,8 @@ code.plain { background: none; padding: 0; }
   const unitWord = () => (isOrigin() ? "voorspellingen (alleen herkomst " + state.origin + ")" : "voorspellingen");
 
   const LAYOUT = IS_FINAL
-    ? ["forecast", "controls", "view-note", "table", "forecast-extra", "tiles", "groups", "units", "empty"]
-    : ["cwf", "controls", "view-note", "tiles", "groups", "units", "table", "empty", "trend"];
+    ? ["forecast", "controls", "year-note", "view-note", "table", "forecast-extra", "tiles", "groups", "units", "empty"]
+    : ["cwf", "controls", "year-note", "view-note", "tiles", "groups", "units", "table", "empty", "trend"];
   document.querySelectorAll("[data-block]").forEach(el => {
     const i = LAYOUT.indexOf(el.dataset.block);
     el.style.order = i < 0 ? 99 : i;
@@ -471,6 +473,7 @@ code.plain { background: none; padding: 0; }
   if (IS_FINAL && FC) { block("forecast").hidden = false; block("forecast-extra").hidden = false; }
 
   document.getElementById("page-title").textContent = PAGE.title;
+  document.getElementById("cwf-title").textContent = `Prognose ${META.year}, marge en label`;
   const sub = [`Prognose ${META.year}`];
   if (META.week != null) sub.push(`week ${META.week}`);
   document.getElementById("subtitle").textContent = sub.join(" · ");
@@ -512,6 +515,11 @@ code.plain { background: none; padding: 0; }
     yf.value = state.year;
     yf.disabled = years.length < 2;
     document.getElementById("year-control").hidden = years.length < 2;
+    // Een lopend jaar staat niet in het filter: zonder werkelijke instroom is er geen fout.
+    const yearNote = document.getElementById("year-note");
+    yearNote.classList.toggle("is-on", hasPerf && !years.map(Number).includes(META.year));
+    yearNote.textContent = `De prognose voor ${META.year} staat ${CWF || IS_FINAL ? "hierboven" : "in de tabel per opleiding"}. ` +
+      "We weten nog niet hoeveel studenten er echt beginnen. Daarom gaan de foutcijfers alleen over eerdere jaren.";
     const mf = document.getElementById("model-filter");
     mf.innerHTML = tableModels.map(m => `<option value="${m.key}">${esc(m.label)}</option>`).join("");
     mf.value = state.model || "";
