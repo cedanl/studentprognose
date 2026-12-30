@@ -362,6 +362,7 @@ verplichte instelling, dan start de app niet en meldt hij wat er mist.
 | `STUDENTPROGNOSE_GUI_SESSION_HOURS` | `none`: bewaartermijn × 24; anders `12` | Bij `none`: hoe lang een werkruimte na het laatste bezoek aan de browser gekoppeld blijft. Bij `password`: geldigheid van een inlogsessie. |
 | `STUDENTPROGNOSE_GUI_SECURE_COOKIE` | `true` | Zet alleen op `false` voor een test zonder https. |
 | `STUDENTPROGNOSE_GUI_DEMO_ZIP` | — | Lokale demodata-zip, voor een server zonder internet. |
+| `STUDENTPROGNOSE_GUI_FEEDBACK_URL` | formulier van CEDA | Eigen [feedbackformulier](#een-eigen-formulier-gebruiken), of `off` om feedback uit te zetten. |
 | `STUDENTPROGNOSE_GUI_HOST` / `_PORT` | `0.0.0.0` / `8080` | Adres en poort van de server. |
 
 ### Zonder of met inloggen
@@ -442,13 +443,38 @@ Voor een workshop:
 
 ## Feedback geven
 
-Rechtsonder op elke pagina staat een ronde knop voor feedback: twee vragen met knoppen en
-één open vraag. In de gehoste versie bewaart de server je antwoorden, zonder je naam of
-werkruimte. Zet er zelf ook geen persoonsgegevens in. Lokaal opent je eigen
-mailprogramma met een bericht aan `ceda@surf.nl`; dat verstuur je zelf.
+Rechtsonder op elke pagina staat een ronde knop voor feedback. Die opent de pagina
+**Feedback** in een nieuw tabblad, zodat blijft staan waar je mee bezig was. De pagina
+staat ook in de zijbalk, lokaal en in de gehoste versie. Je vult er een kort formulier van
+CEDA in. Alle vragen zijn optioneel.
 
-De beheerder vindt de antwoorden in `feedback.jsonl` in de datamap, met op elke regel één
-ingevulde vragenlijst.
+Zie je een leeg vlak in plaats van het formulier? Dan houdt je browser of het netwerk van
+je instelling het tegen. Kies **Openen in nieuw tabblad**.
+
+Het formulier staat bij Microsoft Forms. Je browser maakt daar pas verbinding mee als je de
+pagina Feedback opent. De tool bewaart je antwoorden niet en stuurt niets mee over je
+project. Alleen de beheerders van het formulier zien wat je invult. Zet er geen namen of
+studentgegevens in.
+
+### Een eigen formulier gebruiken
+
+Met `STUDENTPROGNOSE_GUI_FEEDBACK_URL` kies je een ander formulier of zet je de pagina uit.
+Dat werkt lokaal en gehost.
+
+| Waarde | Wat gebeurt er? |
+|--------|-----------------|
+| Leeg | De pagina toont het formulier van CEDA. |
+| Een `https`-link | De pagina toont jouw formulier. |
+| `off` | De knop en de pagina verdwijnen. |
+
+Gebruik de link voor invullers, niet de link waarmee je het formulier bewerkt. Bij een
+ongeldige link start de app niet en meldt hij wat er mis is. Test ook of het formulier
+zonder inloggen opent. Bij Google Forms gebruik je de lange link
+(`docs.google.com/forms/…/viewform`), omdat de korte link niet altijd in een pagina past.
+
+!!! note "Feedback uit eerdere versies"
+    Eerdere versies bewaarden feedback in `feedback.jsonl` in de datamap. Dat bestand blijft
+    staan, maar er komt niets meer bij.
 
 ## Foutmeldingen delen
 

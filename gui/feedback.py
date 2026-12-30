@@ -1,80 +1,82 @@
-"""Feedback uit de GUI bewaren (gehost) of klaarzetten als mail (lokaal).
+"""Link naar het feedbackformulier (#360).
 
-Gehost komt een ingevulde vragenlijst als één regel JSON in ``feedback.jsonl`` in de
-datamap. De regel bevat bewust geen gebruikersnaam of werkruimte. Pure logica.
+De GUI bewaart zelf geen feedback: de pagina Feedback toont een extern formulier. Alleen
+de beheerder van dat formulier ziet de antwoorden. Pure logica, zonder NiceGUI.
 """
 
 from __future__ import annotations
 
-import datetime
-import json
-import os
-import threading
 import urllib.parse
 
-#: Ontvanger van feedback per mail.
-FEEDBACK_ADDRESS = "ceda@surf.nl"
+#: Formulier van CEDA. Staat in elke geïnstalleerde versie: pas het formulier aan in
+#: plaats van het te vervangen, anders werkt de knop in oudere versies niet meer.
+DEFAULT_FORM_URL = (
+    "https://forms.cloud.microsoft/Pages/ResponsePage.aspx"
+    "?id=n0rQihAaCEiUgLii-KDaFPq5hAmzkgJOkWSg6D_Xu6pUMTNMVVJKRFZVSUVCTEVJVTY0UlJaT05ZQi4u"
+)
 
-FEEDBACK_FILE = "feedback.jsonl"
+#: Waarde waarmee een beheerder de feedbackpagina uitzet.
+OFF = "off"
 
-#: Langere tekst wordt afgekapt, zodat niemand de schijf vol kan zetten.
-MAX_TEXT = 4000
-
-#: Boven deze grootte (bytes) neemt de server geen feedback meer aan.
-MAX_FILE_BYTES = 5 * 1024 * 1024
-
-#: Vragen met vaste antwoorden: sleutel → (vraag, antwoorden).
-QUESTIONS: dict[str, tuple[str, tuple[str, ...]]] = {
-    "gemak": ("Hoe makkelijk vond je het?", ("Lastig", "Gaat wel", "Makkelijk")),
-    "gebruik": ("Zou je dit bij jouw instelling willen gebruiken?", ("Nee", "Misschien", "Ja")),
-}
-
-_LOCK = threading.Lock()
+_MICROSOFT_HOSTS = ("forms.cloud.microsoft", "forms.office.com", "forms.microsoft.com")
+_GOOGLE_HOST = "docs.google.com"
 
 
-def as_text(answers: dict[str, str | None], text: str) -> str:
-    """De ingevulde vragenlijst als leesbare tekst, voor in een mail."""
-    lines = [f"{QUESTIONS[key][0]} {value}" for key, value in answers.items() if value]
-    return "\n".join([*lines, text.strip()]).strip()
-
-
-def feedback_mailto(text: str) -> str:
-    """Bouw een ``mailto:``-link met de feedback als berichttekst.
+def parse_form_url(raw: str | None) -> str | None:
+    """Bepaal welk formulier de GUI toont.
 
     Args:
-        text: De door de gebruiker ingevoerde feedback.
+        raw: Ingestelde waarde; leeg betekent het standaardformulier.
 
     Returns:
-        Een URL-gecodeerde ``mailto:``-link.
-    """
-    query = urllib.parse.urlencode(
-        {"subject": "Feedback Studentprognose-GUI", "body": text.strip()},
-        quote_via=urllib.parse.quote,
-    )
-    return f"mailto:{FEEDBACK_ADDRESS}?{query}"
-
-
-def store(data_dir: str, answers: dict[str, str | None], text: str, page: str) -> None:
-    """Bewaar één ingevulde vragenlijst, zonder gegevens over de invuller.
-
-    Args:
-        data_dir: Datamap van de hostmodus.
-        answers: Antwoord per sleutel uit :data:`QUESTIONS`.
-        text: Vrije tekst.
-        page: Pagina waarop de vragenlijst is ingevuld.
+        De link voor invullers, of ``None`` als feedback uitstaat.
 
     Raises:
-        OSError: Als de feedback niet op te slaan is.
+        ValueError: Als de waarde geen https-link is, of de link is waarmee je het
+            formulier bewerkt.
     """
-    path = os.path.join(data_dir, FEEDBACK_FILE)
-    record = {
-        "datum": datetime.date.today().isoformat(),
-        "pagina": page,
-        **{key: answers.get(key) for key in QUESTIONS},
-        "tekst": text.strip()[:MAX_TEXT],
-    }
-    with _LOCK:
-        if os.path.exists(path) and os.path.getsize(path) > MAX_FILE_BYTES:
-            raise OSError("het feedbackbestand is vol")
-        with open(path, "a", encoding="utf-8") as out:
-            out.write(json.dumps(record, ensure_ascii=False) + "\n")
+    value = (raw or "").strip()
+    if not value:
+        return DEFAULT_FORM_URL
+    if value.lower() == OFF:
+        return None
+    try:
+        parts = urllib.parse.urlsplit(value)
+        host = parts.hostname
+    except ValueError:
+        host = None
+    if not host or parts.scheme != "https" or any(c.isspace() for c in value):
+        raise ValueError(f"moet een https-link of '{OFF}' zijn, niet {value!r}.")
+    path = parts.path.lower()
+    if (host in _MICROSOFT_HOSTS and "/designpage" in path) or (
+        host == _GOOGLE_HOST and path.endswith("/edit")
+    ):
+        raise ValueError(
+            "is de link waarmee je het formulier bewerkt. Gebruik de link voor invullers."
+        )
+    return value
+
+
+def embed_url(url: str) -> str:
+    """De variant van een formulierlink die bedoeld is om in een pagina te tonen.
+
+    Args:
+        url: Link voor invullers.
+
+    Returns:
+        De link met de insluitparameter van Microsoft of Google; een link naar een
+        andere dienst blijft ongewijzigd.
+    """
+    parts = urllib.parse.urlsplit(url)
+    if parts.hostname in _MICROSOFT_HOSTS:
+        extra = "embed"
+    elif parts.hostname == _GOOGLE_HOST:
+        extra = "embedded"
+    else:
+        return url
+    query = [
+        pair
+        for pair in urllib.parse.parse_qsl(parts.query, keep_blank_values=True)
+        if pair[0] != extra
+    ]
+    return parts._replace(query=urllib.parse.urlencode([*query, (extra, "true")])).geturl()

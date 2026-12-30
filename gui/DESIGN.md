@@ -67,6 +67,7 @@ komen uit gebruikersbestanden en gaan altijd door `esc`.
 
 **Assets** (`gui/assets/`, geserveerd op `/gui-assets`): logo's, `illustraties/` van Npuls
 en `fonts/`. Niets komt van een andere website, zodat de GUI ook zonder internet klopt.
+De enige uitzondering is het formulier op de pagina Feedback, dat pas laadt als je die opent.
 De licenties staan in `gui/assets/LICENTIES.md`.
 
 - **Hiërarchie**: `states.section_title` (paginatitel) › `text-lg font-semibold`

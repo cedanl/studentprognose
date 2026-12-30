@@ -154,6 +154,7 @@ def _register_pages() -> None:
     from gui.pages import (
         benchmark,
         config_page,
+        feedback,
         game,
         home,
         methodology,
@@ -172,6 +173,7 @@ def _register_pages() -> None:
     methodology.create()
     game.create()
     programme_sheet.create()
+    feedback.create()
 
 
 def _cleanup_once(config: hosting.HostingConfig) -> None:

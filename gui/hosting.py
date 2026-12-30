@@ -40,6 +40,8 @@ import time
 from collections.abc import Iterator, Mapping, MutableMapping
 from dataclasses import dataclass
 
+from gui import feedback
+
 # ---------------------------------------------------------------------------
 # Omgevingsvariabelen
 # ---------------------------------------------------------------------------
@@ -62,6 +64,7 @@ ENV_MAX_UPLOAD_MB = ENV_PREFIX + "MAX_UPLOAD_MB"
 ENV_SESSION_HOURS = ENV_PREFIX + "SESSION_HOURS"
 ENV_SECURE_COOKIE = ENV_PREFIX + "SECURE_COOKIE"
 ENV_DEMO_ZIP = ENV_PREFIX + "DEMO_ZIP"
+ENV_FEEDBACK_URL = ENV_PREFIX + "FEEDBACK_URL"
 
 #: Header waarmee een vertrouwde proxy het gedeelde geheim meestuurt.
 PROXY_SECRET_HEADER = "X-Studentprognose-Proxy-Secret"
@@ -109,6 +112,7 @@ class HostingConfig:
         session_hours: Geldigheid van een inlogsessie in uren.
         secure_cookie: Sessiecookie alleen over https versturen.
         demo_zip: Optioneel lokaal bestand met de demodata (geen download nodig).
+        feedback_url: Formulier op de pagina Feedback, ook lokaal (``None`` = uit).
     """
 
     hosted: bool = False
@@ -128,6 +132,7 @@ class HostingConfig:
     session_hours: int = DEFAULT_SESSION_HOURS
     secure_cookie: bool = True
     demo_zip: str | None = None
+    feedback_url: str | None = feedback.DEFAULT_FORM_URL
 
     @property
     def max_upload_bytes(self) -> int | None:
@@ -174,10 +179,14 @@ def load_hosting_config(environ: Mapping[str, str] | None = None) -> HostingConf
 
     port = _int_env(env, ENV_PORT, DEFAULT_PORT, 1)
     assert port is not None
+    try:
+        feedback_url = feedback.parse_form_url(env.get(ENV_FEEDBACK_URL))
+    except ValueError as exc:
+        raise HostingConfigError(f"{ENV_FEEDBACK_URL} {exc}") from exc
     if mode == "local":
         # Lokaal altijd alleen op deze computer: zonder inloggen mag de app
         # niet vanaf het netwerk bereikbaar zijn.
-        return HostingConfig(port=port)
+        return HostingConfig(port=port, feedback_url=feedback_url)
 
     data_dir = (env.get(ENV_DATA_DIR) or "").strip()
     if not data_dir:
@@ -237,6 +246,7 @@ def load_hosting_config(environ: Mapping[str, str] | None = None) -> HostingConf
         session_hours=session_hours,
         secure_cookie=secure_raw in ("true", "1", "yes"),
         demo_zip=(env.get(ENV_DEMO_ZIP) or "").strip() or None,
+        feedback_url=feedback_url,
     )
 
 
