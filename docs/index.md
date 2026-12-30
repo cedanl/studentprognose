@@ -38,7 +38,7 @@ Zie [Methodologie](methodologie/index.md) voor de uitleg per model en [Begrippen
 
 Naast Excel-bestanden genereert de tool desgewenst interactieve dashboards (`--dashboard`):
 
-![CWF-dashboard met de tegels per betrouwbaarheidslabel, de dekking van het interval en de tabel met prognose en interval per opleiding × herkomst](assets/cwf-dashboard.png)
+![CWF-dashboard met de tegels per betrouwbaarheidslabel, hoe vaak de instroom binnen de marge viel en de tabel met prognose en marge per opleiding en herkomst](assets/cwf-dashboard.png)
 
 Zie [Output lezen](output-begrijpen.md) voor uitleg van elk cijfer en wanneer je een prognose wel of niet moet vertrouwen.
 

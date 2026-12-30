@@ -12,19 +12,19 @@ import pandas as pd
 
 _CSS = """\
 :root {
-    --clr-primary: #1a5276;
-    --clr-accent: #2980b9;
-    --clr-bg: #f8f9fa;
+    --clr-primary: #3d68ec;
+    --clr-accent: #3d68ec;
+    --clr-bg: #fafafb;
     --clr-card: #ffffff;
-    --clr-border: #dee2e6;
-    --clr-best: #d4edda;
-    --clr-text: #212529;
-    --clr-muted: #6c757d;
-    --radius: 8px;
+    --clr-border: #dcdce0;
+    --clr-best: #cceee6;
+    --clr-text: #2b2b31;
+    --clr-muted: #5c5c66;
+    --radius: 16px;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 body {
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-family: 'General Sans', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     background: var(--clr-bg);
     color: var(--clr-text);
     line-height: 1.6;
@@ -97,9 +97,9 @@ td {
     padding: 0.5rem 0.8rem;
     border-bottom: 1px solid var(--clr-border);
 }
-tr:hover { background: #f1f3f5; }
+tr:hover { background: #eef3fe; }
 .best-row { background: var(--clr-best) !important; }
-.best-row:hover { background: #c3e6cb !important; }
+.best-row:hover { background: #b5e6da !important; }
 .chart-container {
     display: flex;
     gap: 2rem;
@@ -181,7 +181,7 @@ footer {
     transition: background 0.15s;
     user-select: none;
 }
-.roc-legend li:hover { background: #f1f3f5; }
+.roc-legend li:hover { background: #eef3fe; }
 .roc-legend li.dimmed { opacity: 0.35; }
 .roc-legend .dot {
     width: 14px; height: 14px;

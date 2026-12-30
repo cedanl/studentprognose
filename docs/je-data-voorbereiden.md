@@ -29,7 +29,7 @@ Map: `data/input_raw/telbestanden/` · Bestandsnaam: `telbestandY{jaar}W{week}.c
 De ETL leest een **subset** van de officiële Studielink-velden. De belangrijkste zijn `Brincode` (instelling), `Isatcode` (CROHO-code, de joinsleutel), `Studiejaar` (collegejaar), `Aantal` (ongewogen vooraanmelders) en `meercode_V` (deler voor de gewogen vooraanmelders).
 
 !!! info "Officiële Studielink-specificatie"
-    Studielink levert de telbestanden volgens het *Programma van Levering Telbestand Studielink* (versie 2.8, 3 nov. 2022): [pvl telbestand studielink.pdf](https://www.tignl.eu/downloads/studielink/pvl%20telbestand%20studielink.pdf). De §-verwijzingen in de tabel hieronder verwijzen daarnaar. De pipeline gebruikt een subset van de PvL-velden (status: [#206](https://github.com/cedanl/studentprognose/issues/206)).
+    Studielink levert de telbestanden volgens het *Programma van Levering Telbestand Studielink* (versie 2.8, 3 nov. 2022). Je vindt het op de [documentatiepagina van Studielink](https://studielink.tignl.eu/documentatie-en-videos/documenten/). De §-verwijzingen in de tabel hieronder verwijzen daarnaar. De pipeline gebruikt een subset van de PvL-velden (status: [#206](https://github.com/cedanl/studentprognose/issues/206)).
 
 ??? note "Volledige veldbeschrijving (referentie)"
     | Kolom | Type | PvL § | Omschrijving |

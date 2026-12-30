@@ -53,7 +53,7 @@ def _project(tmp_path, rows):
 
 def test_curve_in_academic_order_with_earlier_years(tmp_path):
     output = _project(tmp_path, _raw_rows())
-    curve = applicant_curve.curve_for_output(output, {}, _ROW, is_cwf=True)
+    curve = applicant_curve.curve_for_output(output, {}, _ROW)
     # 2025 ligt na het prognosejaar, 2019 en 2020 zijn te lang geleden.
     assert list(curve.years) == [2023, 2024]
     assert [(week, value) for _, week, value in curve.years[2024]] == [(40, 40.0), (6, 6.0)]
@@ -62,36 +62,36 @@ def test_curve_in_academic_order_with_earlier_years(tmp_path):
 
 def test_cwf_curve_includes_unknown_origin(tmp_path):
     output = _project(tmp_path, _raw_rows() + _raw_rows(origin="Onbekend"))
-    cwf = applicant_curve.curve_for_output(output, {}, _ROW, is_cwf=True)
-    cumulative = applicant_curve.curve_for_output(output, {}, _ROW, is_cwf=False)
+    cwf = applicant_curve.curve_for_output(output, {}, _ROW)
+    config = {"model_config": {"cwf_params": {"redistribute_unknown_origin": False}}}
+    without = applicant_curve.curve_for_output(output, config, _ROW)
     assert cwf.years[2024][1][2] == pytest.approx(6 + 6 / 3)  # een derde erbij
-    assert cumulative.years[2024][1][2] == 6
+    assert without.years[2024][1][2] == 6
 
 
-@pytest.mark.parametrize("is_cwf", [True, False])
-def test_curve_adds_enrolments(tmp_path, is_cwf):
+def test_curve_adds_enrolments(tmp_path):
     rows = [{**row, "Inschrijvingen": 5} for row in _raw_rows()]
     output = _project(tmp_path, rows)
-    curve = applicant_curve.curve_for_output(output, {}, _ROW, is_cwf=is_cwf)
+    curve = applicant_curve.curve_for_output(output, {}, _ROW)
     assert [value for _, _, value in curve.years[2024]] == [45.0, 11.0]
 
 
 def test_curve_missing_file_or_programme(tmp_path):
     output = _project(tmp_path, _raw_rows())
     other = {**_ROW, "opleiding": "99999"}
-    assert applicant_curve.curve_for_output(output, {}, other, is_cwf=True) is None
+    assert applicant_curve.curve_for_output(output, {}, other) is None
     missing = {"paths": {"path_cumulative": "data/input/bestaat-niet.csv"}}
-    assert applicant_curve.curve_for_output(output, missing, _ROW, is_cwf=True) is None
+    assert applicant_curve.curve_for_output(output, missing, _ROW) is None
 
 
 def test_curve_follows_changed_input(tmp_path):
     output = _project(tmp_path, _raw_rows())
-    applicant_curve.curve_for_output(output, {}, _ROW, is_cwf=True)
+    applicant_curve.curve_for_output(output, {}, _ROW)
     path = tmp_path / "data" / "input" / "vooraanmeldingen_cumulatief.csv"
     text = path.read_text().replace(";2024;", ";2022;")
     path.write_text(text)
     os.utime(path, ns=(1, 1))
-    curve = applicant_curve.curve_for_output(output, {}, _ROW, is_cwf=True)
+    curve = applicant_curve.curve_for_output(output, {}, _ROW)
     assert 2024 not in curve.years
 
 
@@ -101,6 +101,6 @@ def test_hosted_never_reads_outside_project(tmp_path, monkeypatch):
     config = {
         "paths": {"path_cumulative": "../ander/data/input/vooraanmeldingen_cumulatief.csv"}
     }
-    assert applicant_curve.curve_for_output(output, config, _ROW, is_cwf=True)
+    assert applicant_curve.curve_for_output(output, config, _ROW)
     monkeypatch.setattr(applicant_curve.hosting, "is_hosted", lambda: True)
-    assert applicant_curve.curve_for_output(output, config, _ROW, is_cwf=True) is None
+    assert applicant_curve.curve_for_output(output, config, _ROW) is None

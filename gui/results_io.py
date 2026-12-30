@@ -1,10 +1,9 @@
 """Uitlezen en samenvatten van de voorspellingsoutput voor het resultatenoverzicht.
 
-Pure logica (geen NiceGUI). De voorspelling is verankerd op de predict-week: de
-kolom met de voorspelling (bijv. ``SARIMA_cumulative`` of ``Ensemble_prediction``)
-is alleen op die week gevuld. :func:`prediction_rows` reduceert de output daarom
-tot één rij per opleiding × herkomst × examentype per voorspeld jaar en week. Bij
-een run met meerdere jaren of weken kiest :func:`select_moment` er één (#355).
+Pure logica (geen NiceGUI). De GUI toont alleen uitvoer van het CWF-model. De kolom met
+de voorspelling is alleen op de voorspelweek gevuld; :func:`prediction_rows` houdt
+daarom één rij per opleiding × herkomst × examentype over per voorspeld jaar en week.
+Bij een run met meerdere jaren of weken kiest :func:`select_moment` er één (#355).
 """
 
 from __future__ import annotations
@@ -12,6 +11,7 @@ from __future__ import annotations
 import glob
 import math
 import os
+import statistics
 
 import pandas as pd
 
@@ -20,47 +20,29 @@ from studentprognose.models.cwf import LABEL_GREEN, LABEL_ORANGE, LABEL_RED, CWF
 from studentprognose.utils.constants import FINAL_ACADEMIC_WEEK
 from studentprognose.utils.weeks import week_sort_key
 
-#: Leesbare namen voor de voorspelkolommen in de output. Een nieuwe gebruiker
-#: herkent "Ratio-model" wel, maar "Prognose_ratio" niet (#322).
-MODEL_LABELS = {
-    "Weighted_ensemble_prediction": "Gewogen ensemble",
-    "Ensemble_prediction": "Ensemble",
-    "SARIMA_cumulative": "Cumulatief (SARIMA)",
-    "SARIMA_individual": "Individueel",
-    "Prognose_ratio": "Ratio-model",
-    "Prognose_cwf": "CWF",
-}
-
-
-def model_label(column: str | None) -> str:
-    """Geef de leesbare naam van een voorspelkolom (de kolomnaam als hij onbekend is)."""
-    if not column:
-        return ""
-    return MODEL_LABELS.get(column, column)
-
-
-#: Voorkeursvolgorde voor de primaire voorspelkolom (eerste die bestaat wint).
-_PREDICTION_COLUMNS = [
-    "Weighted_ensemble_prediction",
-    "Ensemble_prediction",
-    "SARIMA_cumulative",
-    "SARIMA_individual",
-    "Prognose_cwf",
-]
+#: Kolom met de voorspelling van het CWF-model.
+PREDICTION_COL = "Prognose_cwf"
+_MAPE_COL = "MAPE_Prognose_cwf"
+_ACTUAL_COL = "Aantal_studenten"
 
 #: Interval- en labelkolommen van het CWF-model.
 _CWF_LOWER = "cwf_ondergrens"
 _CWF_UPPER = "cwf_bovengrens"
 _CWF_LABEL = "cwf_betrouwbaarheid"
 _CWF_FILL = "cwf_vulgraad"
+_CWF_RATIO = "cwf_ratiofactor"
+_CWF_WEIGHT = "cwf_gewicht"  # ontbreekt in uitvoer van vóór deze kolom
+
+#: Soort outputbestand → naam in de keuzelijst.
+_FILE_LABELS = {
+    "first-years": "Eerstejaars",
+    "higher-years": "Hogerejaars",
+    "volume": "Eerstejaars en hogerejaars samen",
+}
 
 #: Grenzen (fractie) voor de kleur van een MAPE-waarde: groen / oranje / rood.
 MAPE_GOOD_MAX = 0.10
 MAPE_MEDIUM_MAX = 0.25
-
-#: Kolomprefixen van foutmaten die als "model" in de vergelijking meetellen.
-_MAE_PREFIX = "MAE_"
-_MAPE_PREFIX = "MAPE_"
 
 PROGRAMME_COL = "Croho groepeernaam"
 #: Leesbare naam naast de sleutel in de uitvoer (#326); ontbreekt in oudere uitvoer.
@@ -81,19 +63,17 @@ def is_usable_output(path: str) -> bool:
 
 
 def find_output_files(output_dir: str) -> list[tuple[str, str]]:
-    """Zoek de definitieve outputbestanden (geen prelim/totaal).
+    """Zoek de definitieve uitvoer van het CWF-model (geen prelim/totaal).
 
     Returns:
-        Lijst van ``(label, pad)``, nieuwste eerst.
+        Lijst van ``(leesbare naam, pad)``, nieuwste eerst.
     """
     results: list[tuple[str, str]] = []
-    for path in glob.glob(os.path.join(output_dir, "output_*.xlsx")):
-        name = os.path.basename(path)
-        if name.startswith("output_prelim") or "_ci_test" in name:
+    for path in glob.glob(os.path.join(output_dir, "output_*_cwf.xlsx")):
+        kind = os.path.basename(path)[len("output_") : -len("_cwf.xlsx")]
+        if kind.startswith("prelim") or not is_usable_output(path):
             continue
-        if not is_usable_output(path):
-            continue
-        results.append((name, path))
+        results.append((_FILE_LABELS.get(kind, kind), path))
     results.sort(key=lambda t: os.path.getmtime(t[1]), reverse=True)
     return results
 
@@ -103,28 +83,15 @@ def load_output(path: str) -> pd.DataFrame:
     return pd.read_excel(path, engine="openpyxl")
 
 
-def primary_prediction_column(df: pd.DataFrame) -> str | None:
-    """Bepaal de primaire voorspelkolom die in ``df`` aanwezig is."""
-    for col in _PREDICTION_COLUMNS:
-        if col in df.columns:
-            return col
-    return None
-
-
 def prediction_rows(df: pd.DataFrame) -> pd.DataFrame:
-    """Reduceer tot de verankerrijen (de predict-week of -weken).
+    """Alleen de rijen met een voorspelling (de voorspelweek of -weken).
 
-    De predict-week is de week waarop de primaire voorspelkolom gevuld is. Valt
-    terug op de kleinste weeknummer als er geen voorspelkolom is.
+    Heeft geen enkele rij een voorspelling, dan de rijen van de kleinste week.
     """
-    pred_col = primary_prediction_column(df)
-    if pred_col is not None and df[pred_col].notna().any():
-        anchored = df[df[pred_col].notna()]
-        if not anchored.empty:
-            return anchored.copy()
+    if PREDICTION_COL in df.columns and df[PREDICTION_COL].notna().any():
+        return df[df[PREDICTION_COL].notna()].copy()
     if "Weeknummer" in df.columns and df["Weeknummer"].notna().any():
-        first_week = int(df["Weeknummer"].min())
-        return df[df["Weeknummer"] == first_week].copy()
+        return df[df["Weeknummer"] == int(df["Weeknummer"].min())].copy()
     return df.copy()
 
 
@@ -161,78 +128,55 @@ def select_moment(df: pd.DataFrame, year: int, week: int) -> pd.DataFrame:
 
 def count_without_prediction(df: pd.DataFrame) -> int:
     """Aantal rijen zonder voorspelling, voor een frame van één voorspelmoment."""
-    pred_col = primary_prediction_column(df)
-    if pred_col is None or df[pred_col].isna().all():
+    if PREDICTION_COL not in df.columns or df[PREDICTION_COL].isna().all():
         return 0
-    return int(df[pred_col].isna().sum())
+    return int(df[PREDICTION_COL].isna().sum())
 
 
-def _clean_metric(series: pd.Series) -> pd.Series:
-    """Vervang inf door NaN zodat gemiddelden robuust zijn."""
-    return pd.to_numeric(series, errors="coerce").replace(
-        [float("inf"), float("-inf")], float("nan")
-    )
+def error_share(rows: list[dict], key: str = "voorspelling") -> float | None:
+    """Hoe ver een voorspelling ernaast zat, als deel van alle studenten samen.
 
+    Alle afwijkingen opgeteld, gedeeld door de werkelijke instroom. Grote opleidingen
+    tellen zo zwaarder mee dan kleine, waar één student al een groot percentage is.
 
-def model_comparison(rows: pd.DataFrame) -> dict[str, float]:
-    """Gemiddelde MAE per model (uit de ``MAE_``-kolommen).
-
-    Returns:
-        ``{modelnaam: gemiddelde_mae}`` (lege dict als er geen MAE-kolommen zijn).
-    """
-    result: dict[str, float] = {}
-    for col in rows.columns:
-        if col.startswith(_MAE_PREFIX):
-            mean = _clean_metric(rows[col]).mean()
-            if pd.notna(mean):
-                result[col[len(_MAE_PREFIX) :]] = float(mean)
-    return result
-
-
-def best_model_by_mape(rows: pd.DataFrame) -> tuple[str | None, float | None]:
-    """Bepaal het model met de laagste gemiddelde MAPE.
+    Args:
+        rows: Rijen uit :func:`programme_rows`.
+        key: Veld met de voorspelling: ``voorspelling`` of ``vorig_jaar``.
 
     Returns:
-        ``(modelnaam, gemiddelde_mape)`` of ``(None, None)``.
+        Fractie, bijvoorbeeld ``0.15``. Alleen rijen waarvan de werkelijke instroom,
+        de voorspelling én de instroom van vorig jaar bekend zijn tellen mee, zodat
+        twee voorspellingen over dezelfde opleidingen gaan. Anders ``None``.
     """
-    best_name, best_value = None, None
-    for col in rows.columns:
-        if col.startswith(_MAPE_PREFIX):
-            mean = _clean_metric(rows[col]).mean()
-            if pd.notna(mean) and (best_value is None or mean < best_value):
-                best_name, best_value = col[len(_MAPE_PREFIX) :], float(mean)
-    return best_name, best_value
+    known = [
+        r
+        for r in rows
+        if None not in (r.get("werkelijk"), r.get("voorspelling"), r.get("vorig_jaar"))
+    ]
+    total = sum(r["werkelijk"] for r in known)
+    if not total:
+        return None
+    return sum(abs(r[key] - r["werkelijk"]) for r in known) / total
 
 
-def compute_kpis(df: pd.DataFrame) -> dict:
-    """Bereken de KPI's voor het overzicht.
+def what_if(row: dict, change: float) -> float | None:
+    """Prognose als er meer of minder aanmeldingen waren geweest.
+
+    De prognose is ``gewicht × aanmeldingen × ratio + (1 − gewicht) × eerdere instroom``.
+    Bij andere aanmeldingen verandert dus alleen het eerste deel.
+
+    Args:
+        row: Rij uit :func:`programme_rows`.
+        change: Verandering als fractie: ``0.1`` is 10% meer aanmeldingen.
 
     Returns:
-        Dict met ``n_programmes``, ``year``, ``week``, ``best_model``,
-        ``best_mape`` (fractie, of ``None``).
+        De nieuwe prognose, of ``None`` als de uitvoer de nodige kolommen mist.
     """
-    rows = prediction_rows(df)
-    n_programmes = (
-        int(rows[PROGRAMME_COL].nunique()) if PROGRAMME_COL in rows.columns else 0
-    )
-    year = (
-        int(rows["Collegejaar"].max())
-        if "Collegejaar" in rows.columns and rows["Collegejaar"].notna().any()
-        else None
-    )
-    week = (
-        int(rows["Weeknummer"].min())
-        if "Weeknummer" in rows.columns and rows["Weeknummer"].notna().any()
-        else None
-    )
-    best_model, best_mape = best_model_by_mape(rows)
-    return {
-        "n_programmes": n_programmes,
-        "year": year,
-        "week": week,
-        "best_model": best_model,
-        "best_mape": best_mape,
-    }
+    parts = [row.get(k) for k in ("voorspelling", "gewicht", "ratio", "pijplijn")]
+    if None in parts:
+        return None
+    prediction, weight, ratio, pipeline = parts
+    return max(0.0, prediction + weight * ratio * pipeline * change)
 
 
 def mape_bucket(mape: float | None) -> str:
@@ -251,71 +195,73 @@ def mape_bucket(mape: float | None) -> str:
     return "negative"
 
 
-def programme_rows(df: pd.DataFrame) -> list[dict]:
-    """Bouw de tabelrijen voor het overzicht, gesorteerd op absolute afwijking.
+def programme_rows(
+    df: pd.DataFrame, previous: dict[tuple, float] | None = None
+) -> list[dict]:
+    """Bouw de rijen voor het overzicht, gesorteerd op absolute afwijking.
 
-    Elke rij bevat een unieke ``id``, opleiding, herkomst, examentype, jaar, week,
-    voorspelling, werkelijk, afwijking, mape en een kleurbucket. Bij CWF-output
-    ook ``ondergrens``, ``bovengrens``, ``vulgraad`` en ``betrouwbaarheid``
-    (Groen/Oranje/Rood).
+    Args:
+        df: Uitvoer van het CWF-model.
+        previous: Werkelijke instroom per ``(jaar, opleiding, herkomst, examentype)``,
+            zie :func:`gui.project_results.known_intake`. Vult ``vorig_jaar``.
+
+    Returns:
+        Per opleiding × herkomst × examentype een dict met een unieke ``id``, de
+        voorspelling met marge en label, de werkelijke instroom en de afwijking. Een
+        waarde die in de uitvoer ontbreekt is ``None``.
     """
     rows = prediction_rows(df)
-    pred_col = primary_prediction_column(rows)
-    mape_col = _pick_mape_for(pred_col)
     labels = programme_labels(rows)
     records: list[dict] = []
 
     for _, r in rows.iterrows():
-        prediction = _safe_float(r.get(pred_col)) if pred_col else None
-        actual = _safe_float(r.get("Aantal_studenten"))
+        prediction = _safe_float(r.get(PREDICTION_COL))
+        actual = _safe_float(r.get(_ACTUAL_COL))
         deviation = (
             abs(prediction - actual)
             if prediction is not None and actual is not None
             else None
         )
-        mape = None
-        if mape_col and mape_col in rows.columns:
-            mape = _safe_float(r.get(mape_col))
-        cwf = {}
-        if _CWF_LABEL in rows.columns:
-            label = r.get(_CWF_LABEL)
-            cwf = {
+        mape = _safe_float(r.get(_MAPE_COL))
+        label = r.get(_CWF_LABEL)
+        year, week = _safe_int(r.get("Collegejaar")), _safe_int(r.get("Weeknummer"))
+        programme = str(r.get(PROGRAMME_COL, ""))
+        origin, exam = str(r.get("Herkomst", "")), str(r.get("Examentype", ""))
+        enrolled = _safe_float(r.get("Inschrijvingen")) or 0.0
+        weighted = _safe_float(r.get("Gewogen vooraanmelders"))
+        unweighted = _safe_float(r.get("Ongewogen vooraanmelders"))
+        records.append(
+            {
+                "id": "|".join(str(part) for part in (programme, origin, exam, year, week)),
+                "jaar": year,
+                "week": week,
+                "opleiding": programme,
+                "naam": labels.get(programme, programme),
+                "herkomst": origin,
+                "examentype": exam,
+                "voorspelling": None if prediction is None else round(prediction, 1),
                 "ondergrens": _safe_float(r.get(_CWF_LOWER)),
                 "bovengrens": _safe_float(r.get(_CWF_UPPER)),
                 "vulgraad": _safe_float(r.get(_CWF_FILL)),
                 "betrouwbaarheid": None if pd.isna(label) else str(label),
-            }
-        year, week = _safe_int(r.get("Collegejaar")), _safe_int(r.get("Weeknummer"))
-        records.append(
-            {
-                **cwf,
-                "id": "|".join(
-                    str(part)
-                    for part in (
-                        r.get(PROGRAMME_COL, ""),
-                        r.get("Herkomst", ""),
-                        r.get("Examentype", ""),
-                        year,
-                        week,
-                    )
-                ),
-                "jaar": year,
-                "week": week,
-                "opleiding": str(r.get(PROGRAMME_COL, "")),
-                "naam": labels.get(str(r.get(PROGRAMME_COL, "")), str(r.get(PROGRAMME_COL, ""))),
-                "herkomst": str(r.get("Herkomst", "")),
-                "examentype": str(r.get("Examentype", "")),
-                "voorspelling": round(prediction, 1)
-                if prediction is not None
-                else None,
-                "werkelijk": round(actual, 1) if actual is not None else None,
-                "afwijking": round(deviation, 1) if deviation is not None else None,
-                "mape": round(mape, 3) if mape is not None else None,
+                "ratio": _safe_float(r.get(_CWF_RATIO)),
+                "gewicht": _safe_float(r.get(_CWF_WEIGHT)),
+                "pijplijn": None if weighted is None else weighted + enrolled,
+                "aanmeldingen": None if unweighted is None else unweighted + enrolled,
+                "werkelijk": None if actual is None else round(actual, 1),
+                "afwijking": None if deviation is None else round(deviation, 1),
+                "mape": None if mape is None else round(mape, 3),
                 "kleur": mape_bucket(mape),
+                "vorig_jaar": (previous or {}).get(
+                    ((year or 0) - 1, programme, origin, exam)
+                ),
             }
         )
 
-    records.sort(key=lambda d: (d["afwijking"] is None, -(d["afwijking"] or 0)))
+    # Zonder bekende instroom is er geen afwijking: dan de grootste opleidingen eerst.
+    records.sort(
+        key=lambda d: (d["afwijking"] is None, -(d["afwijking"] or 0), -(d["voorspelling"] or 0))
+    )
     return records
 
 
@@ -367,6 +313,26 @@ def totals(records: list[dict]) -> dict:
         "voorspelling": sum(r["voorspelling"] for r in predicted),
         "werkelijk": None if None in actuals else sum(actuals),
     }
+
+
+def typical_margin(records: list[dict]) -> float | None:
+    """Breedte van het interval bij een doorsnee opleiding, als deel van de prognose.
+
+    De mediaan over de opleidingen. Een interval voor het totaal bestaat niet: de
+    intervallen gelden per opleiding en zijn niet op te tellen.
+
+    Returns:
+        Bijv. ``0.5`` als het interval half zo breed is als de prognose, of ``None``
+        zonder intervallen.
+    """
+    widths = [
+        (r["bovengrens"] - r["ondergrens"]) / r["voorspelling"]
+        for r in records
+        if r["voorspelling"]
+        and r.get("ondergrens") is not None
+        and r.get("bovengrens") is not None
+    ]
+    return statistics.median(widths) if widths else None
 
 
 def format_count(value: float | None) -> str:
@@ -470,14 +436,6 @@ def programme_labels(df: pd.DataFrame) -> dict[str, str]:
     return {k: programme_label(k, names) for k in keys}
 
 
-def _pick_mape_for(pred_col: str | None) -> str | None:
-    """Kies de MAPE-kolom die bij de primaire voorspelkolom hoort."""
-    if pred_col is None:
-        return None
-    candidate = f"{_MAPE_PREFIX}{pred_col}"
-    return candidate
-
-
 def _safe_float(value) -> float | None:
     """Getal, of ``None`` bij een ontbrekende of oneindige waarde.
 
@@ -496,39 +454,18 @@ def _safe_int(value) -> int | None:
     return None if number is None else int(number)
 
 
-#: Outputsuffix → dashboardpagina's van de modelsporen (zie output/dashboard.py).
-_DASHBOARD_TRACKS = {
-    "cumulatief": [("cumulative", "Cumulatief")],
-    "individueel": [("individual", "Individueel")],
-    "beide": [("individual", "Individueel"), ("cumulative", "Cumulatief")],
-    "cwf": [("cwf", "CWF")],
-}
+#: Dashboards die het pakket bij een run maakt (zie output/dashboard.py).
+_DASHBOARDS = [
+    ("Per opleiding", "cwf/dashboard.html"),
+    ("Eindoverzicht", "final/dashboard_cwf.html"),
+]
 
 
-def dashboard_links(output_dir: str, output_filename: str) -> list[tuple[str, str]]:
-    """Vind de interactieve dashboards die bij een outputbestand horen.
-
-    Args:
-        output_dir: De ``data/output``-map van het project.
-        output_filename: Naam van het outputbestand, bijv.
-            ``output_first-years_cwf.xlsx``.
-
-    Returns:
-        ``(label, pad relatief aan visualisations/)`` voor elk bestaand
-        dashboard; leeg als er (nog) geen dashboards zijn gegenereerd.
-    """
-    stem = os.path.splitext(output_filename)[0]
-    suffix = stem.rsplit("_", 1)[-1]
-    tracks = _DASHBOARD_TRACKS.get(suffix)
-    if tracks is None:
-        return []
+def dashboard_links(output_dir: str) -> list[tuple[str, str]]:
+    """``(label, pad relatief aan visualisations/)`` van elk bestaand dashboard."""
     vis = os.path.join(output_dir, "visualisations")
-    candidates = [(label, f"{track}/dashboard.html") for track, label in tracks]
-    candidates.append(("Eindoverzicht", f"final/dashboard_{suffix}.html"))
     return [
-        (label, rel)
-        for label, rel in candidates
-        if os.path.isfile(os.path.join(vis, rel))
+        (label, rel) for label, rel in _DASHBOARDS if os.path.isfile(os.path.join(vis, rel))
     ]
 
 

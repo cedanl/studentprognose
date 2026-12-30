@@ -1,130 +1,92 @@
-"""Samenvatten van benchmarkresultaten en parsen van tune-output.
+"""Uitkomst van de benchmark samenvatten (pure logica, geen NiceGUI).
 
-Pure logica (geen NiceGUI). De benchmark-CSV's bevatten één rij per
-(opleiding × herkomst × …) per model; :func:`summarize` aggregeert naar één rij
-per model. :func:`extract_config_snippets` haalt de JSON-config-snippets uit de
-console-uitvoer van het ``tune``-commando.
+``studentprognose benchmark -d cwf`` voorspelt afgeronde jaren opnieuw, met alleen de
+kennis van toen, en schrijft per jaar × opleiding × herkomst × examentype één rij.
 """
 
 from __future__ import annotations
 
-import json
+import os
 
 import pandas as pd
 
-#: Per benchmarkbestand: (metriekkolom, hoger_is_beter, label).
-BENCHMARK_METRICS = {
-    "benchmark_timeseries.csv": ("mape", False, "MAPE"),
-    "benchmark_regressor.csv": ("mape", False, "MAPE"),
-    "benchmark_classifier.csv": ("auc_roc", True, "AUC-ROC"),
-    "benchmark_cwf.csv": ("mape", False, "MAPE"),
-}
+from gui import results_io
+
+#: Bestand dat de benchmark in de uitvoermap zet.
+FILENAME = "benchmark_cwf.csv"
 
 
-def _cwf_as_models(df: pd.DataFrame) -> pd.DataFrame:
-    """Zet de CWF-backtest (één rij per combinatie) om naar het model-formaat.
+def _rows(frame: pd.DataFrame) -> list[dict]:
+    """Zet de rijen om naar het formaat van :func:`gui.results_io.error_share`."""
 
-    ``benchmark_cwf.csv`` heeft geen ``model``-kolom maar per combinatie de
-    CWF-prognose, de naïeve voorspelling en de realisatie; we leiden per rij de
-    absolute procentuele fout af voor beide, zodat :func:`summarize` ze als twee
-    modellen kan vergelijken.
-    """
-    actual = pd.to_numeric(df["Aantal_studenten"], errors="coerce")
-    frames = []
-    for column, name in (("Prognose_cwf", "CWF"), ("Naief_vorig_jaar", "Naïef (vorig jaar)")):
-        if column not in df.columns:
-            continue
-        pred = pd.to_numeric(df[column], errors="coerce")
-        ape = ((actual - pred).abs() / actual).where(actual > 0)
-        frames.append(pd.DataFrame({"model": name, "mape": ape}))
-    return pd.concat(frames, ignore_index=True) if frames else df
+    def numbers(column: str) -> list[float | None]:
+        if column not in frame.columns:
+            return [None] * len(frame)
+        values = pd.to_numeric(frame[column], errors="coerce")
+        return [None if pd.isna(v) else float(v) for v in values]
 
-
-def summarize(
-    df: pd.DataFrame, metric: str, *, higher_is_better: bool = False
-) -> list[dict]:
-    """Aggregeer de benchmark naar één rij per model, gesorteerd op de metriek.
-
-    Args:
-        df: Benchmark-DataFrame met een ``model``-kolom en de metriekkolom.
-        metric: Naam van de metriekkolom (bijv. ``mape``).
-        higher_is_better: True als een hogere waarde beter is (bijv. AUC).
-
-    Returns:
-        Lijst met dicts ``{model, metric, n, winner}`` — beste model eerst,
-        ``winner=True`` op de beste rij.
-    """
-    if "model" not in df.columns and "Prognose_cwf" in df.columns:
-        df = _cwf_as_models(df)
-    if "model" not in df.columns or metric not in df.columns:
-        return []
-
-    clean = df.copy()
-    clean[metric] = pd.to_numeric(clean[metric], errors="coerce").replace(
-        [float("inf"), float("-inf")], float("nan")
-    )
-
-    grouped = (
-        clean.groupby("model")[metric].mean().reset_index().dropna(subset=[metric])
-    )
-    grouped = grouped.sort_values(metric, ascending=not higher_is_better)
-
-    records = []
-    for i, (_, row) in enumerate(grouped.iterrows()):
-        records.append(
-            {
-                "model": str(row["model"]),
-                "metric": round(float(row[metric]), 4),
-                "winner": i == 0,
-            }
-        )
-    return records
+    fields = {
+        "werkelijk": "Aantal_studenten",
+        "voorspelling": "Prognose_cwf",
+        "vorig_jaar": "Naief_vorig_jaar",
+        "ondergrens": "cwf_ondergrens",
+        "bovengrens": "cwf_bovengrens",
+    }
+    columns = {name: numbers(column) for name, column in fields.items()}
+    return [dict(zip(columns, values)) for values in zip(*columns.values())]
 
 
-def extract_config_snippets(text: str) -> list[dict]:
-    """Haal de JSON-config-snippets met ``model_config`` uit tune-console-tekst.
+def _inside(rows: list[dict]) -> float | None:
+    """Deel van de rijen waarvan de werkelijke instroom binnen de marge viel."""
+    known = [
+        r for r in rows if None not in (r["werkelijk"], r["ondergrens"], r["bovengrens"])
+    ]
+    if not known:
+        return None
+    return sum(r["ondergrens"] <= r["werkelijk"] <= r["bovengrens"] for r in known) / len(known)
 
-    Scant naar gebalanceerde ``{...}``-blokken en behoudt de blokken die geldige
-    JSON zijn én een ``model_config``-sleutel bevatten.
+
+def summary(frame: pd.DataFrame) -> dict | None:
+    """Vat de benchmark samen, in totaal en per jaar.
 
     Args:
-        text: De (gecombineerde) console-uitvoer van het ``tune``-commando.
+        frame: De inhoud van :data:`FILENAME`.
 
     Returns:
-        Lijst van geparste snippet-dicts (kan leeg zijn).
+        ``week``, ``model``, ``vorig_jaar`` en ``binnen_marge`` (fracties) en ``jaren``:
+        dezelfde velden per testjaar. ``None`` als er niets te vergelijken is.
     """
-    snippets: list[dict] = []
-    depth = 0
-    start = None
-    for i, ch in enumerate(text):
-        if ch == "{":
-            if depth == 0:
-                start = i
-            depth += 1
-        elif ch == "}":
-            if depth > 0:
-                depth -= 1
-                if depth == 0 and start is not None:
-                    block = text[start : i + 1]
-                    try:
-                        parsed = json.loads(block)
-                    except json.JSONDecodeError:
-                        continue
-                    if isinstance(parsed, dict) and "model_config" in parsed:
-                        snippets.append(parsed)
-    return snippets
+    if "test_year" not in frame.columns:
+        return None
+
+    def measure(part: pd.DataFrame) -> dict:
+        rows = _rows(part)
+        return {
+            "model": results_io.error_share(rows),
+            "vorig_jaar": results_io.error_share(rows, "vorig_jaar"),
+            "binnen_marge": _inside(rows),
+        }
+
+    total = measure(frame)
+    if total["model"] is None:
+        return None
+    years = [
+        {"jaar": int(year), **measure(part)} for year, part in frame.groupby("test_year")
+    ]
+    weeks = frame["Weeknummer"].dropna().unique() if "Weeknummer" in frame.columns else []
+    return {
+        **total,
+        "week": int(weeks[0]) if len(weeks) == 1 else None,
+        "jaren": [y for y in years if y["model"] is not None],
+    }
 
 
-def deep_merge(base: dict, overlay: dict) -> dict:
-    """Diepe merge van ``overlay`` in ``base`` (nieuwe dict, muteert niets).
-
-    Nested dicts worden recursief samengevoegd; niet-dict-waarden uit ``overlay``
-    overschrijven die uit ``base``.
-    """
-    result = dict(base)
-    for key, value in overlay.items():
-        if key in result and isinstance(result[key], dict) and isinstance(value, dict):
-            result[key] = deep_merge(result[key], value)
-        else:
-            result[key] = value
-    return result
+def load_summary(output_dir: str | None) -> dict | None:
+    """Samenvatting van de laatste benchmark van een project, of ``None``."""
+    path = os.path.join(output_dir or "", FILENAME)
+    if not os.path.isfile(path):
+        return None
+    try:
+        return summary(pd.read_csv(path))
+    except (OSError, ValueError, KeyError):
+        return None

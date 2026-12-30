@@ -92,3 +92,6 @@
   border-top: 1px solid var(--md-default-fg-color--lightest);
   background: var(--md-default-bg-color);
 }
+
+/* Bijschrift over de volle breedte van het venster, zodat het gecentreerd staat. */
+.md-typeset .app-preview figcaption { max-width: none; }

@@ -157,7 +157,7 @@ class DashboardBuilder:
         if self._builds_cumulative():
             pages.append(("cumulative", "Cumulatief", "../cumulative/dashboard.html"))
         if self._builds_cwf():
-            pages.append(("cwf", "CWF", "../cwf/dashboard.html"))
+            pages.append(("cwf", "Per opleiding", "../cwf/dashboard.html"))
         pages.append(("final", "Eindoverzicht", f"../final/{self._final_filename()}"))
         return pages
 

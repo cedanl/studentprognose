@@ -1,13 +1,15 @@
 """Demodata downloaden en uitpakken.
 
 De init-wizard (#266) biedt aan om de demodataset op te halen zodat een nieuw
-project meteen te proberen is. De data komt uit de laatste GitHub-release. Het
+project meteen te proberen is. De data komt uit een vaste GitHub-release, zodat een
+nieuwe release de demo nooit onverwacht verandert. Het
 uitpakken (:func:`extract_zip`) is losgekoppeld van het downloaden zodat het
 getest kan worden.
 """
 
 from __future__ import annotations
 
+import hashlib
 import os
 import tempfile
 import threading
@@ -15,10 +17,16 @@ import time
 import zipfile
 from collections.abc import Callable
 
-#: Download-URL van de demodataset (laatste release-asset).
+from gui.data_upload import write_file
+
+#: Release waaruit de demodata komt. Pas bij een nieuwe demodataset ook de controlesom aan
+#: (``sha256sum demo-data.zip``).
+DEMO_RELEASE = "v1.8.2"
 DEMO_URL = (
-    "https://github.com/cedanl/studentprognose/releases/latest/download/demo-data.zip"
+    "https://github.com/cedanl/studentprognose/releases/download/"
+    f"{DEMO_RELEASE}/demo-data.zip"
 )
+DEMO_SHA256 = "fa423b2abf3b17b4b8ce2cf6c0aa6e35d104e569274eedc9cbc005d6c841d32c"
 
 
 def extract_zip(zip_path: str, dest_dir: str) -> list[str]:
@@ -50,8 +58,8 @@ def extract_zip(zip_path: str, dest_dir: str) -> list[str]:
                 # Padtraversal — overslaan.
                 continue
             os.makedirs(os.path.dirname(target), exist_ok=True)
-            with zf.open(member) as src, open(target, "wb") as dst:
-                dst.write(src.read())
+            # Vervangen, niet overschrijven: een demo deelt deze bestanden (gui.demo).
+            write_file(target, zf.read(member))
             extracted.append(member)
 
     return extracted
@@ -114,8 +122,24 @@ def download_file(
 
 _CACHE_LOCK = threading.Lock()
 
-#: Na zoveel seconden haalt de server de gedeelde demodata opnieuw op.
-CACHE_MAX_AGE_S = 24 * 3600
+
+def _check(path: str, sha256: str | None) -> None:
+    """Controleer of ``path`` precies de verwachte demodata is.
+
+    Raises:
+        zipfile.BadZipFile: Als het bestand afwijkt of geen zip is.
+    """
+    if not _is_expected(path, sha256):
+        raise zipfile.BadZipFile("de gedownloade demodata is niet het verwachte bestand")
+
+
+def _is_expected(path: str, sha256: str | None) -> bool:
+    if not os.path.isfile(path) or not zipfile.is_zipfile(path):
+        return False
+    if sha256 is None:
+        return True
+    with open(path, "rb") as fh:
+        return hashlib.file_digest(fh, "sha256").hexdigest() == sha256
 
 
 def obtain_demo_data(
@@ -125,6 +149,7 @@ def obtain_demo_data(
     cache_path: str | None = None,
     local_zip: str | None = None,
     url: str = DEMO_URL,
+    sha256: str | None = DEMO_SHA256,
 ) -> list[str]:
     """Haal de demodata op en pak hem uit naar ``dest_dir``.
 
@@ -141,6 +166,7 @@ def obtain_demo_data(
             (``None`` lokaal = geen cache).
         local_zip: Lokale zip met de demodata; standaard uit de hostinstellingen.
         url: Download-URL.
+        sha256: Verwachte controlesom van de download (``None`` = niet controleren).
 
     Returns:
         De uitgepakte bestandsnamen.
@@ -162,46 +188,31 @@ def obtain_demo_data(
         with tempfile.TemporaryDirectory() as tmp:
             zip_path = os.path.join(tmp, "demo-data.zip")
             download_file(url, zip_path, progress_cb=progress_cb)
+            _check(zip_path, sha256)
             return extract_zip(zip_path, dest_dir)
 
-    # Eén download tegelijk; wie wacht, gebruikt daarna de cache. Na een dag
-    # wordt de cache ververst (nieuwe release); lukt dat niet, dan blijft de
-    # oude cache bruikbaar.
+    # Eén download tegelijk; wie wacht, gebruikt daarna de cache.
     with _CACHE_LOCK:
-        cached = _valid_zip(cache_path)
-        if not cached or time.time() - os.path.getmtime(cache_path) > CACHE_MAX_AGE_S:
-            try:
-                _download_to_cache(url, cache_path, progress_cb)
-            except Exception:
-                if not cached:
-                    raise
+        if not _is_expected(cache_path, sha256):
+            _download_to_cache(url, cache_path, progress_cb, sha256)
     if progress_cb is not None:
         progress_cb(1.0)
     return extract_zip(cache_path, dest_dir)
 
 
 def _download_to_cache(
-    url: str, cache_path: str, progress_cb: Callable[[float], None] | None
+    url: str,
+    cache_path: str,
+    progress_cb: Callable[[float], None] | None,
+    sha256: str | None,
 ) -> None:
     """Download naar ``cache_path`` via een tijdelijk bestand (nooit half)."""
     os.makedirs(os.path.dirname(cache_path), exist_ok=True)
     partial = f"{cache_path}.part"
     try:
         download_file(url, partial, progress_cb=progress_cb)
-        if not _valid_zip(partial):
-            raise zipfile.BadZipFile("de gedownloade demodata is geen geldige zip")
+        _check(partial, sha256)
         os.replace(partial, cache_path)
     finally:
         if os.path.exists(partial):
             os.remove(partial)
-
-
-def _valid_zip(path: str) -> bool:
-    """True als ``path`` een leesbare zip is."""
-    if not os.path.isfile(path):
-        return False
-    try:
-        with zipfile.ZipFile(path) as zf:
-            return zf.testzip() is None
-    except (OSError, zipfile.BadZipFile):
-        return False

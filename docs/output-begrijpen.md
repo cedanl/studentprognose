@@ -67,6 +67,7 @@ Een standaardrun (`-d cwf`) bevat de kolommen van het [CWF-model](methodologie/c
 | `cwf_betrouwbaarheid` | `Groen` (zeer waarschijnlijk solide), `Oranje` (bruikbare indicatie) of `Rood` (alleen een indicatie) |
 | `cwf_vulgraad` | Welk deel van de aanmeldpiek de opleiding in eerdere jaren op dit moment al had bereikt (0–1, alleen uit eerdere jaren berekend) |
 | `cwf_ratiofactor` | De gebruikte verhouding instroom / pijplijn (na shrinkage naar vergelijkbare opleidingen) |
+| `cwf_gewicht` | Hoe zwaar de aanmeldingen van nu meetellen (0–1). De rest van de prognose leunt op de instroom van eerdere jaren. Leeg als er geen prognose is. |
 
 Een lege `Prognose_cwf` betekent dat er voor deze combinatie én voor vergelijkbare opleidingen geen enkele gerealiseerde instroom bekend is (bijvoorbeeld een examentype dat niet in de oktobertelling staat, of het eerste jaar in je data: dan zijn er nog geen eerdere jaren om van te leren). De run meldt welke combinaties dat zijn.
 
@@ -179,12 +180,12 @@ Naast de Excel-bestanden kan de pipeline interactieve HTML-dashboards genereren 
 
 | Pagina | Wanneer | Beantwoordt |
 |---|---|---|
-| **CWF** (`cwf/dashboard.html`) | `-d cwf` (standaard) | Hoe zeker is elke prognose, en hoe goed voorspelt het CWF-model? |
+| **Per opleiding** (`cwf/dashboard.html`) | `-d cwf` (standaard) | Hoeveel studenten verwacht het model per opleiding, en hoe zeker is dat? |
 | **Eindoverzicht** (`final/dashboard_<modus>.html`) | Altijd | Wat is de prognose, en hoeveel vertrouwen verdient die? |
 | **Cumulatief** (`cumulative/dashboard.html`) | `-d c` of `-d b` | Hoe goed voorspelt het cumulatieve model? |
 | **Individueel** (`individual/dashboard.html`) | `-d i` of `-d b`, zodra het individuele model voorspellingen heeft | Hoe goed voorspelt het individuele model? |
 
-Zonder `-d` draait het CWF-model en krijg je de CWF-pagina en het eindoverzicht. Alle pagina's hebben dezelfde opzet: een [herkomstfilter](#herkomstfilter-en-fout-naar-herkomst) bovenaan, kerncijfers, de fout naar opleidingsgrootte, examentype en herkomst, een tabel per opleiding met een **betrouwbaarheidslabel**, en (bij de modelpagina's) het verloop per opleiding. Elk model heeft op alle pagina's dezelfde kleur. Opleidingen staan overal als **naam (code)**, bijv. `B Psychologie (56604)`; je kunt op naam én op code zoeken, en de CSV-download van de tabel bevat een extra kolom `Opleidingsnaam`. De dashboards zijn zelfstandige HTML-bestanden (geen server of internet nodig) en openen in elke browser.
+Zonder `-d` draait het CWF-model en krijg je de pagina *Per opleiding* en het eindoverzicht. Alle pagina's hebben dezelfde opzet: een [herkomstfilter](#herkomstfilter-en-fout-naar-herkomst) bovenaan, kerncijfers, de fout naar opleidingsgrootte, examentype en herkomst, een tabel per opleiding met een **betrouwbaarheidslabel**, en (bij de modelpagina's) het verloop per opleiding. Elk model heeft op alle pagina's dezelfde kleur; de eindprognose is altijd blauw. Opleidingen staan overal als **naam (code)**, bijv. `B Psychologie (56604)`; je kunt op naam én op code zoeken, en de CSV-download van de tabel bevat een extra kolom `Opleidingsnaam`. De dashboards zijn zelfstandige HTML-bestanden (geen server of internet nodig) en openen in elke browser.
 
 !!! info "Dashboard is opt-in"
     Het dashboard wordt alleen gegenereerd als je expliciet `--dashboard` meegeeft. Een voorbeeld:
@@ -200,31 +201,31 @@ Zonder `-d` draait het CWF-model en krijg je de CWF-pagina en het eindoverzicht.
 
 ### CWF-dashboard (`cwf/dashboard.html`)
 
-Bij `-d cwf`, de standaard. Bovenaan staat het blok **Predictie-interval en betrouwbaarheid**, het deel dat je bij een lopende prognose het meest gebruikt:
+Bij `-d cwf`, de standaard. In het menu heet deze pagina **Per opleiding**. Bovenaan staat het blok **Prognose, marge en label**, met het jaar van de prognose in de kop. Dit deel gebruik je bij een lopende prognose het meest:
 
 - **Tegels per label**: hoeveel prognoses Groen, Oranje en Rood zijn.
-- **Werkelijk binnen interval**: voor de jaren in de output met een bekende realisatie, hoe vaak de werkelijke instroom binnen het interval viel. Bij een goed gekalibreerd interval ligt dat rond de 95%.
-- **Tabel per opleiding × herkomst**: prognose, interval, label, vulgraad en (indien bekend) de werkelijke instroom. Rode prognoses staan bovenaan. Onder de tabel staat de dekking van het interval per label.
+- **Werkelijk binnen de marge**: hoe vaak de werkelijke instroom binnen de marge viel, voor de jaren waarvan die bekend is. Klopt de marge van 95%, dan ligt dit rond de 95%.
+- **Tabel per opleiding en herkomst**: prognose, marge, label, welk deel van de aanmeldingen meestal binnen is (`cwf_vulgraad`) en, als die bekend is, de werkelijke instroom. Rode prognoses staan bovenaan.
 
-![CWF-dashboard met de tegels per betrouwbaarheidslabel, de dekking van het interval en de tabel met prognose en interval per opleiding × herkomst](assets/cwf-dashboard.png)
+![CWF-dashboard met de tegels per betrouwbaarheidslabel, hoe vaak de instroom binnen de marge viel en de tabel met prognose en marge per opleiding en herkomst](assets/cwf-dashboard.png)
 
-*Bovenste deel van de CWF-pagina, voorspelweek 26 van 2024 (demodata).*
+*Bovenste deel van de pagina *Per opleiding*, week 22 van 2024 (demodata: Master, Niet-EER).*
 
 Daaronder volgt de foutanalyse die alle modelpagina's delen: kerncijfers, fout naar opleidingsgrootte, examentype en herkomst, fout per opleiding, een tabel per opleiding en het verloop van de aanmeldingen. Hoe je die leest staat in [Foutanalyse op de modelpagina's](#foutanalyse-op-de-modelpaginas).
 
-![Kerncijfers en fout naar opleidingsgrootte en examentype van het CWF-model, naast de naïeve voorspelling](assets/cwf-prestatie.png)
+![Kerncijfers en fout naar opleidingsgrootte en examentype van het CWF-model, naast evenveel als vorig jaar](assets/cwf-prestatie.png)
 
-*Foutanalyse van het CWF-model op de demodata (360 opleiding-jaren met bekende realisatie).*
+*Foutanalyse van het CWF-model op de demodata (74 opleidingen, collegejaar 2024).*
 
-!!! note "Twee soorten betrouwbaarheid op één pagina"
-    Het label **Groen/Oranje/Rood** hoort bij het CWF-model zelf. Het kijkt per opleiding × herkomst naar hoe ver de cyclus is (vulgraad) en hoe dicht het model in dezelfde week van eerdere jaren zat, en het gaat samen met het predictie-interval. Het label **Hoog/Middel/Laag** in de tabel per opleiding (en op het eindoverzicht) is een algemene maat die voor elk model hetzelfde werkt: de historische fout (WAPE) per opleiding, opgeteld over de herkomstgroepen. Ze meten iets anders en kunnen dus verschillen. Voor een lopende CWF-prognose zijn het label en het interval leidend; de WAPE-tabel vertelt je hoe het model in het verleden presteerde.
+!!! note "Eén label, overal hetzelfde"
+    Na een CWF-run tonen alle pagina's het label van het model zelf: **Groen, Oranje of Rood**. Het kijkt per opleiding en herkomst naar hoeveel aanmeldingen er meestal al binnen zijn en hoe dicht het model in dezelfde week van eerdere jaren zat. In een rij voor de **hele opleiding** staat het label van de herkomst met de **meeste verwachte studenten**, want die bepaalt het grootste deel van de prognose. Een kleine groep met een rood label valt daardoor niet op: klik op het pijltje (›) om alle labels te zien. De andere modellen hebben geen eigen label. Daar gebruikt het dashboard [Hoog/Middel/Laag](#foutanalyse-op-de-modelpaginas), op basis van de fout in eerdere jaren.
 
-!!! warning "Demodata en de dekking van het interval"
-    In het voorbeeld hierboven (week 26) valt 80% van de realisaties binnen het interval, niet de beoogde 95%. Dat komt door de synthetische demodata, die late weken kunstmatig verstoort (zie [CWF-model → Wanneer vertrouw je het niet?](methodologie/cwf.md#wanneer-vertrouw-je-het-niet)). Trek uit de demodata dus geen conclusies over de kalibratie. Meet die op je eigen data met een backtest: `studentprognose benchmark -d cwf`.
+!!! warning "Demodata en de marge"
+    In het voorbeeld hierboven (week 22) valt 78% van de werkelijke instroom binnen de marge, niet de bedoelde 95%. Dat komt door de verzonnen demodata, die late weken kunstmatig verstoort (zie [CWF-model → Wanneer vertrouw je het niet?](methodologie/cwf.md#wanneer-vertrouw-je-het-niet)). Trek uit de demodata dus geen conclusies over de marge. Meet die op je eigen data: `studentprognose benchmark -d cwf`.
 
 ### Eindoverzicht (`final/dashboard_<modus>.html`)
 
-Altijd beschikbaar. Het eindoverzicht wordt per modus bewaard, bijvoorbeeld `final/dashboard_cumulatief.html` en `final/dashboard_cwf.html`, zodat een CWF-run het eindoverzicht van een cumulatieve run niet overschrijft. `final/dashboard.html` is altijd het eindoverzicht van de **laatste** run; die naam blijft bestaan voor bestaande scripts en notebooks. Het eindoverzicht gaat over de **eindprognose**: het ensemble als dat er is, anders het model dat de prognose levert. Bovenaan staan de totale verwachte instroom, de verandering ten opzichte van vorig jaar, en welk deel van de verwachte studenten een prognose met betrouwbaarheid hoog of middel heeft. Daaronder volgen:
+Altijd beschikbaar. Het eindoverzicht wordt per modus bewaard, bijvoorbeeld `final/dashboard_cumulatief.html` en `final/dashboard_cwf.html`, zodat een CWF-run het eindoverzicht van een cumulatieve run niet overschrijft. `final/dashboard.html` is altijd het eindoverzicht van de **laatste** run; die naam blijft bestaan voor bestaande scripts en notebooks. Het eindoverzicht gaat over de **eindprognose**: het ensemble als dat er is, anders het model dat de prognose levert. Bovenaan staan de totale verwachte instroom, de verandering ten opzichte van vorig jaar, en hoe de verwachte studenten over de labels verdeeld zijn (bij andere modellen dan CWF: welk deel een prognose met betrouwbaarheid hoog of middel heeft). Daaronder volgen:
 
 - **Prognose per opleiding**: prognose ± marge, werkelijke instroom vorig jaar, het verschil en het betrouwbaarheidslabel. Zoeken, sorteren, filteren en downloaden als CSV kan hier ook.
 - **Prognose per herkomst**: NL, EER en niet-EER naast de instroom van vorig jaar. Deze grafiek toont altijd alle herkomstgroepen; kies je bovenaan een herkomst, dan wordt die groep uitgelicht.
@@ -233,13 +234,19 @@ Altijd beschikbaar. Het eindoverzicht wordt per modus bewaard, bijvoorbeeld `fin
 
 Numerus-fixusopleidingen staan in de tabel met een eigen label: hun instroom wordt door de capaciteit bepaald, dus een modelfout zegt daar weinig.
 
-Na een CWF-run toont het eindoverzicht de CWF-prognose per opleiding, maar **niet** het predictie-interval en het label Groen/Oranje/Rood: die gelden per opleiding × herkomst en zijn niet op te tellen tot één interval per opleiding. Het eindoverzicht gebruikt daarom de algemene betrouwbaarheid (Hoog/Middel/Laag) en de marge ± prognose × WAPE. Het interval en het label vind je op de [CWF-pagina](#cwf-dashboard-cwfdashboardhtml); onder "Hoe wordt de betrouwbaarheid bepaald?" staat een link.
+Na een CWF-run staat in de tabel het label Groen/Oranje/Rood, maar **niet** de marge van 95%. Die geldt per opleiding en herkomst en is niet op te tellen tot één marge per opleiding; je vindt hem op de pagina [Per opleiding](#cwf-dashboard-cwfdashboardhtml). Het getal achter ± is iets anders: de gemiddelde afwijking van het model in de jaren waarvan de instroom bekend is. Zijn die jaren er niet, dan laat het dashboard de kolommen over de fout weg.
 
 ### Foutanalyse op de modelpagina's
 
 De modelpagina's (CWF, cumulatief en individueel) beantwoorden dezelfde vraag: **hoe goed voorspelt dit model, en waar gaat het mis?** Daarom staat er bewust weinig op:
 
-1. **Kerncijfers**: de fout per student (WAPE), de vergelijking met een naïeve voorspelling, de systematische afwijking (bias) en het aandeel opleidingen dat binnen 10% van de realisatie zat.
+!!! info "Woorden op het dashboard en in deze uitleg"
+    Het dashboard gebruikt gewone taal: **ernaast** is de WAPE, **te hoog of te laag** is de bias, en **evenveel als vorig jaar** is de naïeve voorspelling. In deze uitleg staan de vaktermen, zodat je ze in andere bronnen herkent.
+
+!!! note "Waarom staat het nieuwste jaar niet in het filter?"
+    Het filter **Getest collegejaar** bevat alleen jaren waarvan bekend is hoeveel studenten er echt begonnen. Alleen dan is te meten hoe ver het model ernaast zat. Voorspel je 2024, 2025 en 2026 en loopt je oktober-bestand tot en met 2025, dan kies je dus uit 2024 en 2025. De prognose voor 2026 staat wel op de pagina: bij CWF en op het eindoverzicht bovenaan, bij de andere modellen in de tabel per opleiding. Het blok bovenaan toont altijd het laatste voorspelde jaar. Alle jaren staan in de Excel-uitvoer.
+
+1. **Kerncijfers**: de fout per student (WAPE), de vergelijking met een naïeve voorspelling, de systematische afwijking (bias) en het aandeel opleidingen dat er hooguit 10% naast zat.
 2. **Fout naar opleidingsgrootte**: de WAPE per grootteklasse (< 25, 25–49, 50–99, 100–249 en ≥ 250 eerstejaars), naast de andere modellen van die modus en de naïeve voorspelling, met het aantal opleidingen (n) per klasse.
 3. **Fout naar examentype**: dezelfde vergelijking voor bachelor en master.
 4. **Fout naar herkomst**: de WAPE per herkomstgroep (NL, EER, niet-EER), zie [hieronder](#herkomstfilter-en-fout-naar-herkomst).
@@ -277,16 +284,16 @@ De niet-voorspelde groepen verdwijnen niet uit het dashboard: je ziet ze nog in 
     - **Veel studenten zonder voorspelling?** De cijfers zeggen dan alleen iets over het deel dat wél voorspeld is. Voor de planning van de hele opleiding moet je de ontbrekende groepen zelf inschatten, bijvoorbeeld met de instroom van vorig jaar.
     - **"Werkelijk vorig jaar" veel hoger dan de realisatie die je kent?** Dat kan wijzen op dubbeltelling in het telbestand, bijvoorbeeld doordat twee versies van hetzelfde bestand samen zijn ingelezen. Dat vertekent zowel de naïeve voorspelling als de fout.
 
-**Kun je de prognose van een opleiding vertrouwen?** De tabel per opleiding heeft op elke modelpagina en op het eindoverzicht een betrouwbaarheidslabel, gebaseerd op hoe goed het gekozen model deze opleiding in eerdere jaren voorspelde:
+**Kun je de prognose van een opleiding vertrouwen?** Bij CWF kijk je naar het label Groen/Oranje/Rood. Bij de andere modellen heeft de tabel per opleiding een betrouwbaarheidslabel, gebaseerd op hoe goed het gekozen model deze opleiding in eerdere jaren voorspelde:
 
 | Label | Wanneer | Wat doe je ermee |
 |---|---|---|
 | 🟢 **Hoog** | WAPE ≤ 10%, minstens twee geëvalueerde jaren, én niet slechter dan de naïeve voorspelling | Prognose is bruikbaar als planningsgetal |
 | 🟡 **Middel** | WAPE ≤ 25%, of een lage fout met maar één jaar of niet beter dan naïef | Gebruik de prognose met de getoonde marge |
-| 🔴 **Laag** | WAPE boven 25% | Gebruik de prognose alleen met een ruime marge en eigen kennis van de opleiding |
-| ⚪ **Onbekend** | Nog geen jaar met realisatie | Nog niet te beoordelen |
+| 🟠 **Laag** | WAPE boven 25% | Gebruik de prognose alleen met een ruime marge en eigen kennis van de opleiding |
+| ⚪ **Nog niet getest** | Nog geen jaar met realisatie | Nog niet te beoordelen |
 
-Het label kijkt altijd naar **alle** geëvalueerde jaren, ook als je het jaarfilter gebruikt: betrouwbaarheid gaat over het trackrecord, niet over één jaar. De grenzen van 10% en 25% zijn dezelfde als de kleurgrenzen in de andere dashboardpagina's. De **marge** (± prognose × WAPE) is de gemiddelde afwijking die het model voor deze opleiding had. Dat is een vuistregel, geen statistisch betrouwbaarheidsinterval: in een uitzonderlijk jaar kan de werkelijke fout groter zijn.
+Het label kijkt altijd naar **alle** geëvalueerde jaren, ook als je het jaarfilter gebruikt: betrouwbaarheid gaat over het trackrecord, niet over één jaar. De **marge** (± prognose × WAPE) is de gemiddelde afwijking die het model voor deze opleiding had. Dat is een vuistregel, geen statistisch betrouwbaarheidsinterval: in een uitzonderlijk jaar kan de werkelijke fout groter zijn.
 
 Een opleiding telt voor elk model mee in de jaren waarvoor dat model een voorspelling had. In de groepsvergelijkingen hierboven worden de modellen juist op precies dezelfde set opleidingen vergeleken. Daardoor kunnen de aantallen in de tabel en de grafieken iets verschillen.
 
@@ -312,11 +319,11 @@ Beschikbaar bij `-d c` of `-d b`. De opbouw is die van [de modelpagina's](#fouta
 
 ![Cumulatief dashboard met kerncijfers en fout naar opleidingsgrootte en examentype](assets/cumulatief-dashboard.png)
 
-*Bovenste deel van de pagina na een backtest over 2022–2025 (demodata).*
+*Bovenste deel van de pagina na een backtest over 2022–2025, week 16 (demodata: Master, Niet-EER).*
 
 ![Tabel met prestatie en betrouwbaarheid per opleiding](assets/cumulatief-tabel.png)
 
-*Prestatie per opleiding, gesorteerd op prognose (demodata).*
+*Prestatie per opleiding, gesorteerd op prognose (demodata: Master, Niet-EER).*
 
 ### Herkomstfilter en fout naar herkomst
 

@@ -408,7 +408,8 @@ def run_pipeline_from_dataframes(
         dataset: Welk model/welke dataset(s) te gebruiken. Standaard ``BOTH_DATASETS``;
             ``DataOption.CWF`` draait het confidence-weighted forecast-model
             (kolommen ``Prognose_cwf``, ``cwf_ondergrens``, ``cwf_bovengrens``,
-            ``cwf_betrouwbaarheid``, ``cwf_vulgraad``, ``cwf_ratiofactor``).
+            ``cwf_betrouwbaarheid``, ``cwf_vulgraad``, ``cwf_ratiofactor``,
+            ``cwf_gewicht``).
         student_year_prediction: Welke studentcohort te voorspellen. Standaard ``FIRST_YEARS``.
         skip_years: Aantal meest recente jaren om uit training te sluiten (backtesting).
         filtering: Filteringdict (zelfde structuur als een filtering-JSON-bestand).

@@ -161,3 +161,14 @@ def test_run_over_time_limit_is_stopped_with_its_workers(
     assert "duurde langer dan" in panel.errors[0]
     assert panel.statuses[-1] == "failed"
     assert queue.running_count == 0
+
+
+def test_log_opens_only_when_run_fails():
+    from gui.components import log_stream
+
+    panel = log_stream.ProcessPanel.__new__(log_stream.ProcessPanel)
+    panel._log_box = MagicMock()
+    panel._render_error_banner = MagicMock()
+    panel._render_error("FileNotFoundError: x")
+    panel._log_box.open.assert_called_once()
+    panel._render_error_banner.assert_called_once()

@@ -25,7 +25,8 @@ class TestParseArgs:
         import datetime
 
         cfg = parse_args(["prog"])
-        assert cfg.weeks == [datetime.date.today().isocalendar()[1]]
+        # De CLI rekent in week 53 met week 52.
+        assert cfg.weeks == [min(datetime.date.today().isocalendar()[1], 52)]
         assert cfg.noetl is False
 
     def test_default_dataset_is_cwf(self):
@@ -295,7 +296,7 @@ class TestDefaultModelMessages:
         assert "Model: CWF (standaard, -d cwf)" in out
         assert "-d c" in out
 
-        _print_model_choice(parse_args(["prog", "-d", "b"]))
+        _print_model_choice(parse_args(["prog", "-w", "6", "-d", "b"]))
         assert capsys.readouterr().out == ""
 
 

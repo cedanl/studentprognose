@@ -12,16 +12,7 @@ import time
 from nicegui import ui
 
 from gui import theme
-
-#: Fasen: (weergavenaam, doel-progress bij bereik, log-marker-substring).
-_PHASES: list[tuple[str, float, str]] = [
-    ("Configuratie laden", 0.06, "Loading configuration"),
-    ("Data laden", 0.22, "Loading data"),
-    ("Voorbereiden", 0.42, "Preprocessing"),
-    ("Voorspellen", 0.64, "Predicting first-years"),
-    ("Nabewerking", 0.88, "Postprocessing"),
-    ("Opslaan", 0.97, "Saving output"),
-]
+from gui.active_run import PHASES, ActiveRun, moment_of, phase_of
 
 _CREEP_PER_TICK = 0.0007  # kruipsnelheid per 200ms-tick (~0.35%/s)
 _EASE_RUNNING = 0.22  # ease-factor tijdens run
@@ -34,18 +25,6 @@ def _fmt(seconds: float) -> str:
     m, s = divmod(s, 60)
     return f"{m}:{s:02d}"
 
-
-#: CSS eenmalig in de <head> injecteren voor de pulse-ring animatie.
-_PULSE_CSS = """
-<style>
-@keyframes _sp_pulse {
-  0%   { box-shadow: 0 0 0 0   rgba(221,120,75,.50); }
-  65%  { box-shadow: 0 0 0 7px rgba(221,120,75,.00); }
-  100% { box-shadow: 0 0 0 0   rgba(221,120,75,.00); }
-}
-._sp_dot_active { animation: _sp_pulse 1.6s ease-out infinite; }
-</style>
-"""
 
 
 class ProgressCard:
@@ -78,8 +57,30 @@ class ProgressCard:
     # Publieke API
     # ------------------------------------------------------------------
 
-    def start(self) -> None:
-        """Reset de kaart, maak hem zichtbaar en start de timer."""
+    def follow(self, run: ActiveRun) -> None:
+        """Toon een run die al loopt: haal de gemiste regels in en volg hem live."""
+        self.start(started=run.started)
+        seen = {"n": 0}
+
+        def _catch_up() -> None:
+            for line in run.lines[seen["n"] :]:
+                self.on_line(line)
+            seen["n"] = len(run.lines)
+            if run.state == "waiting":
+                self._phase_lbl.set_text(run.phase_label)
+            if not run.busy:
+                timer.cancel()
+                self._end_time = run.ended
+                self.complete(success=run.state == "success", stopped=run.state == "stopped")
+
+        timer = ui.timer(0.5, _catch_up)
+
+    def start(self, *, started: float | None = None) -> None:
+        """Reset de kaart, maak hem zichtbaar en start de timer.
+
+        Args:
+            started: Starttijd van een run die al loopt; standaard nu.
+        """
         self._phase_idx = -1
         self._target = 0.0
         self._display = 0.0
@@ -87,13 +88,13 @@ class ProgressCard:
         self._success = None
         self._stopped = False
         self._end_time = None
-        self._start_time = time.time()
+        self._start_time = started or time.time()
 
         self._card.set_visibility(True)
         self._phase_lbl.set_text("Starten…")
-        self._phase_lbl.style(f"color:{theme.ACCENT}; font-weight:600")
         self._step_lbl.set_text("")
         self._timer_lbl.set_text("")
+        self._moments.clear()
         self._apply_bar(0.0)
         self._render_stepper()
 
@@ -103,14 +104,21 @@ class ProgressCard:
 
     def on_line(self, line: str) -> None:
         """Verwerk één logregel en spring naar de bijbehorende fase."""
-        for i, (label, target, marker) in enumerate(_PHASES):
-            if marker in line and i > self._phase_idx:
-                self._phase_idx = i
-                self._target = target
-                self._phase_lbl.set_text(label + "…")
-                self._step_lbl.set_text(f"Stap {i + 1} van {len(_PHASES)}")
-                self._render_stepper()
-                break
+        moment = moment_of(line)
+        if moment:
+            self._add_moment(*moment)
+        phase = phase_of(line)
+        if phase is not None and phase > self._phase_idx:
+            self._phase_idx = phase
+            self._target = PHASES[phase][1]
+            self._phase_lbl.set_text(f"{PHASES[phase][0]}…")
+            self._step_lbl.set_text(f"Stap {phase + 1} van {len(PHASES)}")
+            self._render_stepper()
+
+    def _add_moment(self, year: int, week: int) -> None:
+        """Laat zien welke week nu wordt voorspeld; de vorige zijn dan klaar."""
+        with self._moments:
+            ui.label(f"{year} · week {week}").classes("sp-pill blue")
 
     def complete(self, *, success: bool, stopped: bool = False) -> None:
         """Markeer de run als afgerond.
@@ -130,14 +138,11 @@ class ProgressCard:
         if success:
             self._target = 1.0  # succesvolle run: vul de balk helemaal
             self._phase_lbl.set_text("Klaar")
-            self._phase_lbl.style(f"color:{theme.POSITIVE}; font-weight:600")
         elif stopped:
             self._phase_lbl.set_text("Gestopt")
-            self._phase_lbl.style(f"color:{theme.WARNING}; font-weight:600")
         else:
             # Mislukt: stop op huidige positie — eerlijk beeld van hoever het kwám
             self._phase_lbl.set_text("Mislukt")
-            self._phase_lbl.style(f"color:{theme.NEGATIVE}; font-weight:600")
         self._render_stepper()
 
     # ------------------------------------------------------------------
@@ -145,8 +150,6 @@ class ProgressCard:
     # ------------------------------------------------------------------
 
     def _build(self) -> None:
-        ui.add_head_html(_PULSE_CSS)
-
         with ui.card().classes("w-full") as self._card:
             self._card.set_visibility(False)
 
@@ -155,22 +158,25 @@ class ProgressCard:
 
             # Voortgangsbalk — iets hoger voor meer gewicht
             with ui.element("div").style(
-                "width:100%; height:10px; background:#eeeeee; "
+                f"width:100%; height:10px; background:{theme.SURFACE}; "
                 "border-radius:9999px; overflow:hidden; margin:2px 0 6px"
             ):
                 self._bar_el = ui.element("div").style(
                     f"height:100%; width:0%; border-radius:9999px; "
-                    f"background:linear-gradient(90deg,{theme.ACCENT},{theme.SECONDARY}); "
+                    f"background:{theme.PRIMARY}; "
                     "transition:width 0.35s ease-out"
                 )
+
+            # Welke weken al aan de beurt zijn geweest
+            self._moments = ui.row().classes("gap-1.5 w-full")
 
             # Onderschrift: fase + stapnummer links, timer rechts
             with ui.row().classes("w-full items-center justify-between gap-2"):
                 with ui.row().classes("items-center gap-2 no-wrap"):
                     self._phase_lbl = (
                         ui.label("")
-                        .classes("text-sm")
-                        .style(f"color:{theme.ACCENT}; font-weight:600")
+                        .classes("text-sm font-semibold")
+                        .props('role=status aria-live=polite')
                     )
                     self._step_lbl = (
                         ui.label("").classes("text-xs").style(f"color:{theme.MUTED}")
@@ -187,15 +193,14 @@ class ProgressCard:
 
     def _apply_bar(self, value: float) -> None:
         pct = value * 100
-        if self._success is True:
-            gradient = f"linear-gradient(90deg,{theme.POSITIVE},{theme.NPULS_BLUE})"
-        elif self._success is False:
-            gradient = f"linear-gradient(90deg,{theme.NEGATIVE},{theme.NEGATIVE}cc)"
-        else:
-            gradient = f"linear-gradient(90deg,{theme.ACCENT},{theme.SECONDARY})"
+        color = (
+            theme.PRIMARY
+            if self._success is None or self._stopped
+            else theme.POSITIVE if self._success else theme.NEGATIVE
+        )
         self._bar_el.style(
             f"height:100%; width:{pct:.1f}%; border-radius:9999px; "
-            f"background:{gradient}; transition:width 0.35s ease-out"
+            f"background:{color}; transition:width 0.35s ease-out"
         )
 
     def _tick(self) -> None:  # noqa: C901
@@ -240,9 +245,9 @@ class ProgressCard:
         if not self._done and self._phase_idx >= 0:
             next_i = self._phase_idx + 1
             ceiling = (
-                _PHASES[next_i][1] - 0.04
-                if next_i < len(_PHASES)
-                else _PHASES[self._phase_idx][1]
+                PHASES[next_i][1] - 0.04
+                if next_i < len(PHASES)
+                else PHASES[self._phase_idx][1]
             )
             if self._target < ceiling:
                 self._target = min(self._target + _CREEP_PER_TICK, ceiling)
@@ -273,54 +278,16 @@ class ProgressCard:
 
     def _build_stepper_html(self) -> str:
         parts: list[str] = []
-        n = len(_PHASES)
-        for i, (label, _prog, _marker) in enumerate(_PHASES):
+        previous_done = False
+        for i, (label, _progress, _marker) in enumerate(PHASES):
             is_done = i < self._phase_idx or (self._done and i <= self._phase_idx)
             is_active = i == self._phase_idx and not self._done
-
-            if is_done:
-                dot_bg, dot_fg, dot_inner = theme.POSITIVE, "white", "✓"
-                lbl_color, lbl_weight = theme.POSITIVE, "500"
-                extra_class = ""
-            elif is_active:
-                dot_bg, dot_fg, dot_inner = theme.ACCENT, "white", str(i + 1)
-                lbl_color, lbl_weight = theme.ACCENT, "600"
-                extra_class = "_sp_dot_active"
-            else:
-                dot_bg, dot_fg, dot_inner = "#e2e2e2", "#aaaaaa", str(i + 1)
-                lbl_color, lbl_weight = "#aaaaaa", "400"
-                extra_class = ""
-
-            dot_html = (
-                f'<div class="{extra_class}" '
-                f'style="width:28px;height:28px;border-radius:50%;'
-                f"background:{dot_bg};color:{dot_fg};"
-                f"display:flex;align-items:center;justify-content:center;"
-                f'font-size:11px;font-weight:700;flex-shrink:0">'
-                f"{dot_inner}</div>"
+            state = "is-done" if is_done else "is-active" if is_active else ""
+            if i:
+                parts.append(f'<div class="sp-step-line {"is-done" if previous_done else ""}"></div>')
+            parts.append(
+                f'<div class="sp-step {state}"><div class="sp-step-dot">'
+                f"{'✓' if is_done else i + 1}</div><span>{label}</span></div>"
             )
-            lbl_html = (
-                f'<span style="font-size:11px;line-height:1.3;text-align:center;'
-                f"color:{lbl_color};font-weight:{lbl_weight};"
-                f'display:block;max-width:72px">'
-                f"{label}</span>"
-            )
-            col_html = (
-                f'<div style="display:flex;flex-direction:column;'
-                f'align-items:center;gap:5px;flex-shrink:0">'
-                f"{dot_html}{lbl_html}</div>"
-            )
-            parts.append(col_html)
-
-            if i < n - 1:
-                line_color = theme.POSITIVE if is_done else "#e8e8e8"
-                line_html = (
-                    f'<div style="flex:1;height:2px;background:{line_color};'
-                    f'margin-top:13px;min-width:8px"></div>'
-                )
-                parts.append(line_html)
-
-        return (
-            '<div style="display:flex;align-items:flex-start;'
-            'width:100%;padding:4px 0 8px">' + "".join(parts) + "</div>"
-        )
+            previous_done = is_done
+        return f'<div class="sp-steps">{"".join(parts)}</div>'

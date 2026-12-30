@@ -1,70 +1,102 @@
-"""Methodologie-pagina: het interactieve sporen-schema.
+"""Zo werkt het: het CWF-model in vier stappen, met een voorbeeld dat je zelf bedient.
 
-Bereikbaar via de "Methodologie"-knop op de startpagina. Toont de flow van de
-voorspelsporen; hover geeft korte uitleg, klik op een spoor opent de
-uitgebreide methodologie-documentatie.
+De stappen zijn gewone kaarten, zodat ze op een telefoon onder elkaar staan. Het
+rekenvoorbeeld volgt de formule van het model; de cijfers zijn verzonnen.
 """
 
 from __future__ import annotations
 
 from nicegui import ui
 
-from gui import nav, theme, viz
+from gui import nav, results_io, theme
 from gui.components.layout import page_shell
 from gui.components.states import section_title
 
-_TRACK_DETAILS: list[tuple[str, str, str | None, str, str]] = [
+DOCS_URL = "https://cedanl.github.io/studentprognose/methodologie/cwf/"
+
+#: Icoon, titel, uitleg en kleuren (vlak, icoon) per stap.
+_STEPS = [
     (
-        "show_chart",
-        "Cumulatief",
-        None,
-        "Analyseert de wekelijkse aanmeldcurve en extrapoleert naar de verwachte "
-        "eindinstroom.",
-        "SARIMA modelleert het meerjarige seizoenspatroon in de aanmeldingen; "
-        "XGBoost verfijnt de prognose daarna op basis van opleiding-specifieke "
-        "kenmerken. Robuust voor opleidingen met ≥ 3 jaar aanmeldhistorie en een "
-        "stabiel aanmeldpatroon. Let op bij nieuwe programma's of jaren met een "
-        "structuurbreuk — het model heeft dan te weinig historische basis.",
+        "groups",
+        "Aanmeldingen van nu",
+        "Hoeveel mensen hebben zich tot deze week aangemeld of ingeschreven?",
+        theme.NPULS_YELLOW,
+        theme.NPULS_BLUE,
     ),
     (
-        "person_search",
-        "Individueel",
-        None,
-        "Schat per aanmelding de kans dat iemand zich daadwerkelijk inschrijft, "
-        "en telt die kansen op tot een totaalprognose.",
-        "Een XGBoost-classifier weegt kenmerken als herkomst, aanmeldmoment, "
-        "opleidingstype en aanmeldhistorie. Naast het totaal geeft dit spoor "
-        "inzicht in de verwachte samenstelling van de instroom — handig voor "
-        "numerus-fixus-berekeningen en wervingsanalyse. Minder betrouwbaar vroeg "
-        "in het seizoen, wanneer het aantal aanmeldingen nog klein is.",
+        "history",
+        "Eerdere jaren",
+        "Hoeveel studenten begonnen er toen per aanmelding, en hoeveel aanmeldingen waren er "
+        "op dit moment al binnen?",
+        theme.NPULS_PINK,
+        theme.NPULS_BLUE,
     ),
     (
-        "merge_type",
-        "Beide",
-        "aanbevolen",
-        "Combineert cumulatief en individueel in één ensemble-prognose — de "
-        "standaardkeuze voor de meeste instellingen.",
-        "Twee onafhankelijke modellen compenseren elkaars zwakten: het cumulatieve "
-        "spoor is robuust bij weinig aanmeldingen en stabiele patronen; het "
-        "individuele spoor reageert sneller op plotselinge verschuivingen in de "
-        "samenstelling. Het gewogen gemiddelde is aanpasbaar via de configuratie. "
-        "Kies dit spoor tenzij je bewust één model wil isoleren.",
+        "tune",
+        "Wegen",
+        "Vroeg in het seizoen telt de instroom van eerdere jaren zwaar. Later tellen de "
+        "aanmeldingen steeds zwaarder.",
+        theme.NPULS_GREEN,
+        "#000000",
     ),
     (
         "verified",
-        "CWF",
-        None,
-        "Voorspelt de eindinstroom rechtstreeks uit de aanmeldingen, met een "
-        "predictie-interval en een betrouwbaarheidslabel per prognose.",
-        "Het confidence-weighted forecast-model vermenigvuldigt de huidige "
-        "aanmeldingen met een recency-gewogen ratio uit eerdere jaren en weegt dat "
-        "af tegen de instroom van vorig jaar, afhankelijk van hoe ver de "
-        "aanmeldcyclus is. Opleidingen met weinig historie lenen van vergelijkbare "
-        "opleidingen. Het label (Groen/Oranje/Rood) vertelt hoe goed het model het "
-        "op dit moment van het jaar in het verleden deed. Gebaseerd op het model "
-        "van Radboud Institutional Research.",
+        "Prognose met marge",
+        "Je krijgt een getal, een marge eromheen en een label dat zegt hoe zeker het is.",
+        theme.NPULS_BLUE,
+        theme.NPULS_YELLOW,
     ),
 ]
+
+_QUESTIONS = [
+    (
+        "Wat betekent CWF?",
+        "Confidence-weighted forecast: een voorspelling die meeweegt hoe zeker de aanmeldingen "
+        "op dat moment zijn. Het model is gebaseerd op het model van Radboud Institutional "
+        "Research.",
+    ),
+    (
+        "Wat als een opleiding nieuw is of weinig historie heeft?",
+        "Dan leent het model van opleidingen die erop lijken. De marge is dan breder en het "
+        "label is meestal Rood.",
+    ),
+    (
+        "Wanneer vertrouw je de prognose niet?",
+        "Als er iets verandert dat het model niet kent: een nieuwe selectie, een andere "
+        "aanmeldtermijn, een campagne of een opleiding die stopt. Het model gaat ervan uit "
+        "dat dit jaar verloopt zoals eerdere jaren.",
+    ),
+    (
+        "Hoe weet je of het model goed is?",
+        "Test het bij Benchmark op je eigen gegevens. Je ziet dan per jaar hoe ver het model "
+        "ernaast zat, en of dat beter was dan vorig jaar aanhouden.",
+    ),
+]
+
+_CSS = f"""
+.sp-flow {{ display: grid; width: 100%; gap: 36px; grid-template-columns: repeat(4, minmax(0, 1fr)); }}
+.sp-flow > div {{ position: relative; background: #fff; border: 1px solid {theme.LINE}; border-radius: 18px; padding: 20px; }}
+.sp-flow > div + div::before {{ content: ''; position: absolute; left: -37px; top: 40px; width: 36px; height: 3px;
+  background: repeating-linear-gradient(90deg, {theme.PRIMARY} 0 7px, transparent 7px 13px);
+  background-size: 13px 3px; animation: sp-run 1s linear infinite; }}
+@keyframes sp-run {{ to {{ background-position-x: 13px; }} }}
+@media (max-width: 899px) {{
+  .sp-flow {{ grid-template-columns: minmax(0, 1fr); gap: 28px; }}
+  .sp-flow > div + div::before {{ left: 40px; top: -29px; width: 3px; height: 28px; background:
+    repeating-linear-gradient(180deg, {theme.PRIMARY} 0 7px, transparent 7px 13px); }}
+}}
+.sp-mix {{ display: flex; width: 100%; height: 44px; border-radius: 12px; overflow: hidden; gap: 2px; }}
+.sp-mix > div {{ transition: flex-grow .3s ease-out; display: flex; align-items: center; padding: 0 14px;
+  font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; min-width: 0; }}
+"""
+
+#: Verzonnen voorbeeld: verwachting uit de aanmeldingen, en de instroom van eerdere jaren.
+SIGNAL, PRIOR = 460, 380
+
+
+def example(weight: float) -> float:
+    """Prognose in het rekenvoorbeeld bij een gewicht van de aanmeldingen (0–1)."""
+    return weight * SIGNAL + (1 - weight) * PRIOR
 
 
 def create() -> None:
@@ -73,74 +105,84 @@ def create() -> None:
 
     @ui.page("/methodologie")
     def methodology_page() -> None:
-        A = theme.ACCENT
-        with page_shell(active="/methodologie", title="Methodologie", show_stepper=False):
-
-            # ── Voorspelsporen — tekstuele uitleg ─────────────────────────────
+        ui.add_css(_CSS)
+        with page_shell(active="/methodologie", title="Zo werkt het"):
             section_title(
-                "Voorspelsporen",
-                "Kies hoe de tool instroom voorspelt — combineer cumulatief en "
-                "individueel in één ensemble, of draai het CWF-model met interval "
-                "en betrouwbaarheidslabel.",
+                "Zo komt de prognose tot stand",
+                "In vier stappen van aanmelding naar verwachting.",
             )
-            with ui.card().classes("w-full"):
-                with ui.column().classes("w-full gap-0"):
-                    for i, (icon, name, badge, lead, body) in enumerate(_TRACK_DETAILS):
-                        sep = i < len(_TRACK_DETAILS) - 1
-                        with ui.element("div").style(
-                            "padding: 16px 18px;"
-                            + ("border-bottom: 1px solid #f3f3f3;" if sep else "")
-                        ):
-                            with ui.row().classes("items-start gap-3 no-wrap"):
-                                with ui.element("div").style(
-                                    f"width:36px;height:36px;border-radius:9px;"
-                                    f"background:{A}12;display:flex;"
-                                    "align-items:center;justify-content:center;"
-                                    "flex-shrink:0;margin-top:2px;"
-                                ):
-                                    ui.icon(icon).classes("text-lg").style(
-                                        f"color:{A}"
-                                    )
-                                with ui.column().classes("gap-1"):
-                                    with ui.row().classes("items-center gap-2 no-wrap"):
-                                        ui.label(name).classes("text-sm font-bold")
-                                        if badge:
-                                            ui.badge(badge, color="accent").props(
-                                                "outline"
-                                            )
-                                    ui.label(lead).classes(
-                                        "text-sm font-medium"
-                                    ).style("color:#333; line-height:1.5;")
-                                    ui.label(body).classes(
-                                        "text-xs leading-relaxed"
-                                    ).style("color:#666; margin-top:4px;")
-
-            # ── Visueel sporen-diagram ────────────────────────────────────────
-            section_title(
-                "Stroomdiagram",
-                "Hover over een spoor voor uitleg, klik erop voor de uitgebreide "
-                "documentatie.",
-            )
-            with ui.card().classes("w-full"):
-                ui.html(viz.flow_svg()).classes("w-full")
-                with ui.row().classes("w-full items-center justify-between"):
-                    ui.label("Hover over een spoor voor uitleg.").classes(
-                        "text-xs opacity-60"
-                    )
-                    ui.link("Meer over de methodologie →", viz.DOCS).props(
-                        "target=_blank"
-                    ).classes("text-sm").style(f"color: {theme.ACCENT}")
-
-            with ui.row().classes("gap-2 flex-wrap"):
+            with ui.element("div").classes("sp-flow mt-2"):
+                for number, (icon, title, text, background, color) in enumerate(_STEPS, 1):
+                    with ui.element("div"):
+                        ui.icon(icon).classes("sp-tile").style(
+                            f"background:{background}; color:{color}"
+                        )
+                        ui.label(f"{number}. {title}").classes("font-bold mt-3").props(
+                            "role=heading aria-level=2"
+                        )
+                        ui.label(text).classes("text-sm mt-1").style("line-height:1.55")
+            _weighing_example()
+            section_title("Veelgestelde vragen", level=2)
+            with ui.card().classes("w-full gap-0").style("padding:8px 24px"):
+                for i, (question, answer) in enumerate(_QUESTIONS):
+                    with ui.expansion(question).classes("w-full").style(
+                        f"border-top:1px solid {theme.LINE}" if i else ""
+                    ):
+                        ui.label(answer).classes("text-sm pb-3").style(
+                            "max-width:75ch; line-height:1.6"
+                        )
+            with ui.row().classes("gap-3 flex-wrap items-center"):
                 ui.button(
-                    "Ga naar documentatie",
-                    icon="open_in_new",
-                    on_click=lambda: ui.navigate.to(
-                        "https://cedanl.github.io/studentprognose"
-                    ),
-                ).props("outline color=accent")
-                ui.button(
-                    "Naar Uitvoeren",
-                    icon="play_arrow",
-                    on_click=lambda: ui.navigate.to("/run"),
+                    "Test het model", icon="leaderboard", on_click=lambda: ui.navigate.to("/benchmark")
                 ).props("unelevated")
+                with ui.link(target=DOCS_URL, new_tab=True).classes("sp-linkbtn"):
+                    ui.icon("open_in_new")
+                    ui.label("Lees de volledige uitleg")
+
+
+def _weighing_example() -> None:
+    """Schuif waarmee je zelf ziet wat het wegen doet."""
+    with ui.element("section").classes("w-full p-7").style(
+        f"background:{theme.TINT_BLUE}; border-radius:28px"
+    ):
+        ui.label("Voel zelf wat wegen doet").classes("text-xl font-bold").props(
+            "role=heading aria-level=2"
+        )
+        ui.label(
+            f"Voorbeeld met verzonnen cijfers. De aanmeldingen wijzen op {SIGNAL} studenten, "
+            f"eerdere jaren op {PRIOR}."
+        ).classes("text-sm mt-1")
+        with ui.row().classes("w-full items-center gap-x-10 gap-y-4 mt-4"):
+            with ui.column().classes("gap-0"):
+                ui.label("Prognose").classes("text-sm")
+                result = ui.label("").classes("sp-num font-bold").style(
+                    f"font-size:64px; line-height:1.05; color:{theme.INK}"
+                ).props("role=status")
+            with ui.column().classes("grow min-w-[260px] gap-2"):
+                with ui.element("div").classes("sp-mix"):
+                    now = ui.element("div").style(f"background:{theme.PRIMARY}; color:#fff")
+                    with now:
+                        now_label = ui.label("")
+                    earlier = ui.element("div").style(
+                        f"background:{theme.NPULS_YELLOW}; color:{theme.INK}"
+                    )
+                    with earlier:
+                        earlier_label = ui.label("")
+                slider = ui.slider(min=10, max=100, step=5, value=40).props(
+                    'aria-label="Deel van de aanmeldingen dat binnen is, in procenten"'
+                )
+                with ui.row().classes("w-full justify-between text-xs"):
+                    ui.label("Vroeg: nog weinig binnen")
+                    ui.label("Laat: bijna alles binnen")
+
+    def _update() -> None:
+        weight = slider.value / 100
+        result.set_text(results_io.format_count(example(weight)))
+        now.style(f"flex:{max(weight, 0.001)} 1 0")
+        earlier.style(f"flex:{max(1 - weight, 0.001)} 1 0")
+        now_label.set_text(f"{slider.value:.0f}% nu" if weight >= 0.2 else "")
+        rest = f"{100 - slider.value:.0f}% eerdere jaren"
+        earlier_label.set_text(rest if weight <= 0.65 else "")
+
+    slider.on_value_change(lambda _e: _update())
+    _update()

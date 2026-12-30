@@ -9,19 +9,11 @@ Wijzig tokens in `gui/theme.py`, niet los in pagina's. Gebruik de componenten ui
 
 ## 1. Navigatiestructuur
 
-Twee modi naast elkaar, beide gevoed door één model in `gui/nav.py`:
-
-**Wizard-flow** (nieuwe gebruikers) — lineaire progressie met stap-indicator:
-
-```
-[1: Project] → [2: Configuratie] → [3: Filteren] → [4: Uitvoeren] → [5: Resultaten]
-```
-
-De stepper (`layout._stepper`) toont afgeronde stappen met een groen vinkje, de
-huidige stap gemarkeerd, en komende stappen grijs.
-
-**Vrije navigatie** (terugkerende gebruikers) — de zijbalk (`layout._drawer`) geeft
-directe toegang tot alle pagina's plus de losse tools (Benchmark & tune).
+Er is één navigatie: de zijbalk (`layout._drawer`), gevoed door `gui/nav.py`. Hij
+toont de vier stappen in volgorde (Project → Configuratie → Uitvoeren →
+Resultaten), met een vinkje bij wat klaar is, plus de losse tools. Zet geen tweede
+stap-indicator of terugknop op een pagina. Onder 1024 px gaat de zijbalk dicht en
+opent hij met de menuknop.
 
 **Toegankelijkheidsregels voor navigatie-items:**
 
@@ -33,39 +25,57 @@ directe toegang tot alle pagina's plus de losse tools (Benchmark & tune).
 
 Zo ziet de gebruiker altijd de volledige flow, zonder ooit in een 404 te lopen.
 
-## 2. Kleur & typografie — CEDA/Npuls-huisstijl
+## 2. Kleur & typografie — Npuls-huisstijl
 
-Bron van de tokens: `gui/theme.py`, in lijn met de gedeelde organisatie-
-stylesheet [`cedanl/.github`](https://github.com/cedanl/.github) →
-`docs/stylesheets/extra.css`. Het merk is **zwart primair, wit als achtergrond,
-npuls-oranje als accent**, met de Npuls-secundaire kleuren voor reeksen/status.
+Bron van de tokens: `gui/theme.py`. Globale opmaak (lettertype, knoppen, kaarten,
+tabellen, labels) staat in `gui/components/style.py`. Een test bewaakt dat er buiten
+`theme.py` geen losse kleurcodes staan (`tests/gui/test_icons.py`).
 
 | Token | Waarde | Gebruik |
 |-------|--------|---------|
-| `PRIMARY` | `#000000` (zwart) | App-bar, tekst, primaire knoppen |
-| `ACCENT` | `#DD784B` (npuls-oranje) | Accenten, actieve navigatie/stepper/tabs, hero, links |
-| `SECONDARY` | `#3D68EC` (npuls-blauw) | Secundaire highlights, KPI-iconen |
-| `POSITIVE` | `#00AF81` (npuls-groen) | Succes, lage voorspelfout, winnend model |
-| `WARNING` | `#E6A020` (amber) | Waarschuwing, matige fout |
-| `NEGATIVE` | `#C0392B` (rood) | Fout, hoge voorspelfout |
-| `INFO` | `#3D68EC` (npuls-blauw) | Bezig, neutrale info |
+| `PRIMARY` / `ACCENT` | `#3D68EC` (npuls-blauw) | Knoppen, links, actieve navigatie, de prognose |
+| `HIGHLIGHT` | `#DD784B` (npuls-oranje) | Woordmerk |
+| `NPULS_PINK`, `NPULS_YELLOW`, `TINT_*` | roze, geel en lichte tinten | Hero, tegels en vlakken achter tekst |
+| `POSITIVE` | `#00AF81` (npuls-groen) | Gelukt, compleet |
+| `WARNING` | `#F4D74B` (npuls-geel) | Let op; alleen als vlak of icoon, nooit als tekst |
+| `NEGATIVE` | `#DD784B` (npuls-oranje) | Fout; de tekst blijft `INK` |
+| `LABEL_COLORS` | groen, oranje, `#B3261E` | Betrouwbaarheidslabels van het model |
+| `ACTUAL` | `INK` | De werkelijke instroom in grafieken |
+| `INK` / `MUTED` | bijna zwart / grijs | Tekst en toelichting |
 
-Grafieken gebruiken `CHART_SEQUENCE` (oranje → blauw → groen → geel → paars) en
-de MAPE-buckets `MAPE_GOOD`/`MAPE_MEDIUM`/`MAPE_BAD` (groen/oranje/rood).
+**Merkregels**
 
-**Merkregel**: zwart draagt de structuur en primaire acties (hoog contrast,
-premium); oranje is gereserveerd voor accenten en actieve staten. Meng deze
-rollen niet — een oranje vlak signaleert "hier ben je / let hierop", niet een
-standaardknop.
+- Blauw is waar je op klikt. Zwart is alleen voor tekst, nooit een vlak.
+- Npuls gebruikt geen rood. De enige uitzondering is het label *Rood*: daar hoort de
+  kleur bij de betekenis. Fouten zijn oranje.
+- Kleur is nooit de enige drager van betekenis: een label heeft een stip én tekst
+  (`style.pill_html`), en prognose en werkelijk verschillen ook in vorm.
+- Tekst is minstens 12 px en heeft een contrast van minstens 4,5:1.
 
-**Assets** (`gui/assets/`, geserveerd op `/gui-assets`): `logo.svg` (app-bar-
-mark), `header.svg` (hero op de startpagina), `favicon.svg`. Allemaal zwart +
-npuls-oranje.
+**Taal**: kort, met *je*, zonder vaktermen. Schrijf *marge* en niet *interval*,
+*ernaast* en niet *WAPE*, *evenveel als vorig jaar* en niet *naïef*.
 
-- **Hiërarchie**: `text-3xl font-bold` (paginatitel) › `text-lg font-medium`
-  (sectie) › `text-base` (body) › `text-sm opacity-70` (toelichting).
+**Grafieken** maak je met ECharts (`ui.echart`); de opties staan als pure functies
+in `gui/components/charts.py`. Houd het aantal reeksen, de rijvolgorde en de as
+gelijk als alleen de week wijzigt, dan beweegt de grafiek mee. Namen in tooltips
+komen uit gebruikersbestanden en gaan altijd door `esc`.
+
+**CSS** zet je met `ui.add_css`: `ui.html` haalt `<style>` weg.
+
+**Beweging** ondersteunt een verandering (week, voortgang) en staat uit bij
+`prefers-reduced-motion`.
+
+**Assets** (`gui/assets/`, geserveerd op `/gui-assets`): logo's, `illustraties/` van Npuls
+en `fonts/`. Niets komt van een andere website, zodat de GUI ook zonder internet klopt.
+De licenties staan in `gui/assets/LICENTIES.md`.
+
+- **Hiërarchie**: `states.section_title` (paginatitel) › `text-lg font-semibold`
+  (sectie) › `text-base` (body) › `text-sm` in `MUTED` (toelichting).
 - **Spacing**: 8px-grid via Quasar/Tailwind-classes (`gap-2`, `p-6`, …).
-- **Iconen**: Material Icons, consistent per concept (zie `nav.py`).
+- **Iconen**: Font Awesome Free Solid. De code gebruikt de Material-naam en
+  `components/icons.py` vertaalt die. Een icoon zonder vertaling laat een test falen; voeg
+  het toe aan `ICONS` én aan het ingekorte lettertype. Npuls schrijft *Sharp Solid* voor,
+  maar dat zit alleen in de betaalde versie.
 
 ## 3. De vijf UI-states
 
@@ -78,7 +88,7 @@ Elke pagina die werk uitvoert, kent expliciet deze states. Gebruik
 | `ready` | groen | Invoer compleet en geldig |
 | `running` | blauw | Spinner, stop-knop zichtbaar, start-knop uitgeschakeld |
 | `success` | groen | Groene bevestiging + navigatie naar de volgende stap |
-| `failed` | rood | `states.error_banner(...)` met herstelstap |
+| `failed` | oranje | `states.error_banner(...)` met herstelstap |
 
 ## 4. Leegsituaties
 
@@ -105,11 +115,15 @@ De volledige logregels blijven wél beschikbaar (uitklapbaar) voor wie ze wil zi
 
 | Component | Functie | Bron |
 |-----------|---------|------|
-| Paginaschil | `page_shell(active, title, show_stepper=)` | `components/layout.py` |
+| Paginaschil | `page_shell(active, title)` | `components/layout.py` |
+| Opmaak | `apply()`, `pill_html(label)` | `components/style.py` |
+| Grafieken | `programmes`, `season`, `applicants`, `evidence` | `components/charts.py` |
 | Statusbadge | `status_badge(state)` | `components/states.py` |
 | Leegsituatie | `empty_state(icon, title, message, action_label, on_action)` | `components/states.py` |
 | Foutbanner | `error_banner(message, hint)` | `components/states.py` |
 | Infobanner | `info_banner(message)` | `components/states.py` |
 | Sectiekop | `section_title(text, subtitle)` | `components/states.py` |
 | Foutvertaling | `humanize_error(raw) -> FriendlyError` | `errors.py` |
+| Rondleiding | `start(steps)` | `components/tour.py` |
+| Lopende run | `register`, `busy`, `get` | `active_run.py` |
 | Navigatiemodel | `WIZARD_FLOW`, `TOOLS`, `register_route`, `is_available` | `nav.py` |

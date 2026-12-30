@@ -128,7 +128,7 @@ def curve_for(
 
 
 def curve_for_output(
-    output_dir: str, config: dict, row: dict, *, is_cwf: bool
+    output_dir: str, config: dict, row: dict
 ) -> ApplicantCurve | None:
     """Zoek het invoerbestand bij een uitvoermap en bouw het verloop voor ``row``.
 
@@ -139,6 +139,6 @@ def curve_for_output(
     if path is None:
         return None
     params = (config.get("model_config") or {}).get("cwf_params") or {}
-    redistribute = is_cwf and params.get("redistribute_unknown_origin", True)
+    redistribute = params.get("redistribute_unknown_origin", True)
     data = load_curves(path, redistribute_unknown=bool(redistribute))
     return curve_for(data, row, final_week=get_final_academic_week(config))

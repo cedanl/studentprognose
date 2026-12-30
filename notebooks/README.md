@@ -8,8 +8,8 @@ met echte demodata, plots en tussenresultaten.
 
 | Notebook | Doel | Vereiste |
 |----------|------|----------|
-| [`implementatie.ipynb`](implementatie.ipynb) | Startpunt voor instellingen die de pipeline inpassen in hun eigen data-infra (MS Fabric, Databricks, Azure). Draait standaard het CWF-model; het cumulatieve spoor staat er als alternatief bij | `pip install studentprognose` — geen repo-clone nodig |
-| `00` t/m `07` | Uitvoerbare verdieping bij de methodologie-docs | Lokale repo-clone via `uv sync --group dev` |
+| [`implementatie.ipynb`](implementatie.ipynb) | Startpunt voor instellingen die de pipeline inpassen in hun eigen data-infra (MS Fabric, Databricks, Azure). Draait standaard het CWF-model; het cumulatieve spoor staat er als alternatief bij | `pip install studentprognose matplotlib` — geen repo-clone nodig |
+| `00` t/m `07` | Uitvoerbare verdieping bij de methodologie-docs | Lokale repo-clone, zie [Installatie](#installatie) |
 
 ## Voor wie?
 
@@ -50,9 +50,14 @@ je nieuw bent. De cumulatieve pipeline is zwaar; `05` en `07` draaien hem daarom
 Vanuit de projectroot:
 
 ```bash
-uv sync --group dev      # installeert jupyter + alle dependencies
-uv run jupyter notebook  # opent jupyter in de browser
+uv sync --group dev        # installeert jupyter + alle dependencies
+uv pip install matplotlib  # voor de grafieken in de notebooks
+uv run jupyter notebook    # opent jupyter in de browser
 ```
+
+matplotlib is alleen nodig voor de notebooks en hoort daarom niet bij het pakket. Zo hoeven de
+tool en de GUI ook Pillow niet mee te installeren. Na een nieuwe `uv sync` installeer je
+matplotlib opnieuw.
 
 Of, als je Jupyter Lab prefereert:
 

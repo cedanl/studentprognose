@@ -5,97 +5,56 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>__TITLE__</title>
 <style>
+/*__FONT__*/
 :root {
   color-scheme: light;
-  --page: #f9f9f7;
-  --surface: #fcfcfb;
-  --border: rgba(11, 11, 11, 0.10);
-  --text: #0b0b0b;
-  --text-2: #52514e;
-  --muted: #898781;
-  --grid: #e1e0d9;
-  --axis: #c3c2b7;
-  --history: #d3d2cb;
-  --history-strong: #a9a79f;
-  --series-1: #2a78d6;
-  --series-2: #eb6834;
-  --series-3: #1baf7a;
-  --series-ens: #e87ba4;
-  --series-4: #7b5cd6;
-  --baseline: #898781;
-  --good: #006300;
-  --bad: #b3261e;
-  --accent-wash: rgba(42, 120, 214, 0.08);
-  --status-good: #0ca30c;
-  --status-warn: #fab219;
-  --status-bad: #d03b3b;
-  --status-good-wash: rgba(12, 163, 12, 0.12);
-  --status-warn-wash: rgba(250, 178, 25, 0.18);
-  --status-bad-wash: rgba(208, 59, 59, 0.12);
-  --status-none-wash: rgba(137, 135, 129, 0.14);
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    color-scheme: dark;
-    --page: #0d0d0d;
-    --surface: #1a1a19;
-    --border: rgba(255, 255, 255, 0.10);
-    --text: #ffffff;
-    --text-2: #c3c2b7;
-    --muted: #898781;
-    --grid: #2c2c2a;
-    --axis: #383835;
-    --history: #3a3a37;
-    --history-strong: #6b6a64;
-    --series-1: #3987e5;
-    --series-2: #d95926;
-    --series-3: #199e70;
-    --series-ens: #d55181;
-    --series-4: #9479e8;
-    --baseline: #8d8b85;
-    --good: #0ca30c;
-    --bad: #e66767;
-    --accent-wash: rgba(57, 135, 229, 0.14);
-  }
-}
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  --page: #0d0d0d;
-  --surface: #1a1a19;
-  --border: rgba(255, 255, 255, 0.10);
-  --text: #ffffff;
-  --text-2: #c3c2b7;
-  --muted: #898781;
-  --grid: #2c2c2a;
-  --axis: #383835;
-  --history: #3a3a37;
-  --history-strong: #6b6a64;
-  --series-1: #3987e5;
-  --series-2: #d95926;
-  --series-3: #199e70;
-  --series-ens: #d55181;
-  --series-4: #9479e8;
-  --baseline: #8d8b85;
-  --good: #0ca30c;
-  --bad: #e66767;
-  --accent-wash: rgba(57, 135, 229, 0.14);
+  /* Npuls-huisstijl; dezelfde waarden als gui/theme.py. Bewust één lichte weergave:
+     de huisstijl kent geen donkere variant. Rood is er alleen voor het label Rood. */
+  --page: #fafafb;
+  --surface: #ffffff;
+  --border: #dcdce0;
+  --text: #2b2b31;
+  --text-2: #5c5c66;
+  --muted: #5c5c66;
+  --grid: #ececee;
+  --axis: #dcdce0;
+  --history: #dcdce0;
+  --history-strong: #9a9aa2;
+  --blue: #3d68ec;
+  --orange: #dd784b;
+  --green: #00af81;
+  --yellow: #f4d74b;
+  --baseline: #9a9aa2;
+  --accent-wash: #eef3fe;
+  --tint-blue: #d6e2fd;
+  --status-good: #00af81;
+  --status-mid: #f4d74b;
+  --status-warn: #dd784b;
+  --status-bad: #b3261e;
+  --status-good-wash: #cceee6;
+  --status-mid-wash: #fcf5d4;
+  --status-warn-wash: #ffe4d8;
+  --status-bad-wash: #f7dcda;
+  --status-none-wash: #ececee;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 body {
   background: var(--page); color: var(--text);
-  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font: 15px/1.5 'General Sans', 'Plus Jakarta Sans', system-ui, sans-serif;
 }
 .wrap { max-width: 1240px; margin: 0 auto; padding: 24px 16px 64px; }
-nav { display: flex; gap: 4px; margin-bottom: 28px; flex-wrap: wrap; }
+nav { display: flex; gap: 4px; margin-bottom: 28px; flex-wrap: wrap; align-items: center; }
+.brand { font-size: 18px; font-weight: 700; margin-right: 16px; }
+.brand span { color: var(--orange); }
 .nav-link {
-  padding: 6px 14px; border-radius: 999px; color: var(--text-2);
-  text-decoration: none; font-size: 14px;
+  padding: 6px 14px; border-radius: 999px; color: var(--text);
+  text-decoration: none; font-size: 14px; font-weight: 600;
 }
 .nav-link:hover { background: var(--accent-wash); }
-.nav-link.is-active { background: var(--text); color: var(--page); }
-header h1 { font-size: 26px; font-weight: 650; letter-spacing: -0.01em; }
+.nav-link.is-active { background: var(--blue); color: #fff; }
+header h1 { font-size: 30px; font-weight: 700; letter-spacing: -0.01em; }
 header p { color: var(--text-2); margin-top: 4px; }
-header .intro { max-width: 75ch; }
+header .intro { max-width: 75ch; margin-bottom: 20px; }
 .controls {
   display: flex; gap: 16px; align-items: end; flex-wrap: wrap;
   margin: 24px 0 16px;
@@ -106,7 +65,7 @@ select, input[type="search"] {
   border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; min-width: 180px;
 }
 select:focus-visible, input:focus-visible, button:focus-visible, summary:focus-visible {
-  outline: 2px solid var(--series-1); outline-offset: 2px;
+  outline: 2px solid var(--blue); outline-offset: 2px;
 }
 .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
 .badge {
@@ -116,10 +75,10 @@ select:focus-visible, input:focus-visible, button:focus-visible, summary:focus-v
 .badge::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
 .badge.hoog { background: var(--status-good-wash); }
 .badge.hoog::before { background: var(--status-good); }
-.badge.middel { background: var(--status-warn-wash); }
-.badge.middel::before { background: var(--status-warn); }
-.badge.laag { background: var(--status-bad-wash); }
-.badge.laag::before { background: var(--status-bad); }
+.badge.middel { background: var(--status-mid-wash); }
+.badge.middel::before { background: var(--status-mid); }
+.badge.laag { background: var(--status-warn-wash); }
+.badge.laag::before { background: var(--status-warn); }
 .badge.onbekend { background: var(--status-none-wash); color: var(--text-2); }
 .badge.Groen { background: var(--status-good-wash); }
 .badge.Groen::before { background: var(--status-good); }
@@ -135,30 +94,33 @@ select:focus-visible, input:focus-visible, button:focus-visible, summary:focus-v
   border: 1px solid var(--border); border-radius: 999px; padding: 4px 12px; cursor: pointer;
   display: inline-flex; gap: 6px; align-items: center;
 }
-.chip[aria-pressed="true"] { background: var(--text); color: var(--page); border-color: var(--text); }
+.chip[aria-pressed="true"] { background: var(--blue); color: #fff; border-color: var(--blue); }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); display: inline-block; }
 .dot.hoog { background: var(--status-good); }
-.dot.middel { background: var(--status-warn); }
-.dot.laag { background: var(--status-bad); }
-.chip .count { font-variant-numeric: tabular-nums; opacity: 0.8; }
+.dot.middel { background: var(--status-mid); }
+.dot.laag { background: var(--status-warn); }
+.dot.Groen { background: var(--status-good); }
+.dot.Oranje { background: var(--status-warn); }
+.dot.Rood { background: var(--status-bad); }
+.chip .count { font-variant-numeric: tabular-nums; }
 .btn {
   font: inherit; font-size: 13px; color: var(--text); background: var(--surface);
   border: 1px solid var(--border); border-radius: 8px; padding: 6px 12px; cursor: pointer; margin-left: auto;
 }
 .btn:hover, .chip:hover { background: var(--accent-wash); }
-.chip[aria-pressed="true"]:hover { background: var(--text); }
+.chip[aria-pressed="true"]:hover { background: var(--blue); }
 .table-wrap { max-height: 560px; overflow: auto; border: 1px solid var(--grid); border-radius: 8px; }
 .table-wrap table { margin: 0; }
 .table-wrap thead th { position: sticky; top: 0; background: var(--surface); z-index: 1; box-shadow: inset 0 -1px 0 var(--grid); }
 th button.sort {
   all: unset; cursor: pointer; display: inline-flex; gap: 4px; align-items: center;
 }
-th button.sort::after { content: "↕"; color: var(--muted); font-size: 11px; }
+th button.sort::after { content: "↕"; color: var(--muted); font-size: 12px; }
 th[aria-sort="ascending"] button.sort::after { content: "↑"; color: var(--text); }
 th[aria-sort="descending"] button.sort::after { content: "↓"; color: var(--text); }
 td .sub, th .sub { color: var(--muted); font-size: 12px; font-weight: 400; }
 td .margin { color: var(--muted); font-size: 12px; margin-left: 4px; }
-button.link { all: unset; cursor: pointer; color: var(--series-1); font-weight: 600; }
+button.link { all: unset; cursor: pointer; color: var(--blue); font-weight: 600; }
 button.link:hover { text-decoration: underline; }
 tbody tr:hover { background: var(--accent-wash); }
 tbody tr.is-selected { background: var(--accent-wash); font-weight: 600; }
@@ -170,21 +132,25 @@ button.expand {
   font-size: 16px; line-height: 1; vertical-align: -1px; transition: transform 0.15s ease;
 }
 button.expand:hover { background: var(--accent-wash); color: var(--text); }
-button.expand:focus-visible { outline: 2px solid var(--series-1); outline-offset: 1px; }
+button.expand:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
 button.expand[aria-expanded="true"] { transform: rotate(90deg); color: var(--text); }
-.expand-spacer { display: inline-block; width: 20px; margin-right: 4px; }
+.expand-spacer { width: 20px; margin-right: 4px; flex: none; }
+.name-cell { display: flex; align-items: flex-start; }
+.name-cell > button.expand { flex: none; }
 #table-programmes th, #table-programmes td { padding-left: 8px; padding-right: 8px; }
+#table-programmes thead th { white-space: normal; vertical-align: bottom; }
+#table-programmes tbody th { white-space: normal; min-width: 220px; }
 tr.is-open > th, tr.is-open > td { border-bottom-color: transparent; }
 tr.origin-row > th, tr.origin-row > td {
   background: var(--accent-wash); font-size: 13px; color: var(--text-2);
   padding-top: 4px; padding-bottom: 4px; border-bottom-color: transparent;
 }
 tr.origin-row.is-last > th, tr.origin-row.is-last > td { border-bottom-color: var(--grid); }
-tr.origin-row .badge { font-size: 11.5px; padding: 1px 8px 1px 6px; }
+tr.origin-row .badge { font-size: 12px; padding: 1px 8px 1px 6px; }
 #table-programmes th.origin-cell { padding-left: 40px; font-weight: 500; }
 .origin-name { color: var(--text); }
 .tile {
-  background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 18px;
   padding: 16px 18px;
 }
 .tile .label { font-size: 13px; color: var(--text-2); }
@@ -192,7 +158,7 @@ tr.origin-row .badge { font-size: 11.5px; padding: 1px 8px 1px 6px; }
 .tile .sub { font-size: 13px; color: var(--muted); }
 .tile .sub strong { color: var(--text-2); font-weight: 600; }
 .card {
-  background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 18px;
   padding: 20px 22px; margin-bottom: 16px;
 }
 .card h2 { font-size: 17px; font-weight: 620; }
@@ -209,10 +175,8 @@ th { font-weight: 600; color: var(--text-2); font-size: 13px; }
 td.best { font-weight: 700; }
 .table-scroll { overflow-x: auto; }
 .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: 0; }
-.neg { color: var(--bad); }
-.pos { color: var(--good); }
 .notice {
-  background: var(--surface); border: 1px dashed var(--axis); border-radius: 12px;
+  background: var(--surface); border: 1px dashed var(--axis); border-radius: 18px;
   padding: 20px 22px; margin-bottom: 16px; color: var(--text-2);
 }
 .notice h2 { font-size: 17px; color: var(--text); margin-bottom: 6px; }
@@ -239,6 +203,11 @@ footer { color: var(--muted); font-size: 12px; margin-top: 24px; }
 .view-note.is-on { display: block; }
 .view-note strong { color: var(--text); }
 .forecast-tiles .tile .value { font-size: 32px; }
+.forecast-tiles .tile:first-child { background: var(--tint-blue); border-color: var(--tint-blue); }
+.forecast-tiles .tile:first-child .value { color: var(--blue); font-size: 40px; line-height: 1.15; }
+.forecast-tiles .tile:first-child .sub, .forecast-tiles .tile:first-child .label { color: var(--text); }
+.mix { display: flex; gap: 2px; height: 12px; margin: 12px 0 8px; }
+.mix i { border-radius: 3px; min-width: 3px; }
 code.plain { background: none; padding: 0; }
 @media (max-width: 860px) {
   .tiles { grid-template-columns: repeat(2, 1fr); }
@@ -256,7 +225,7 @@ code.plain { background: none; padding: 0; }
 </head>
 <body>
 <div class="wrap">
-  <nav aria-label="Dashboardpagina's">__NAV__</nav>
+  <nav aria-label="Dashboardpagina's"><span class="brand">Student<span>prognose</span></span>__NAV__</nav>
   <header>
     <h1 id="page-title"></h1>
     <p id="subtitle"></p>
@@ -269,16 +238,18 @@ code.plain { background: none; padding: 0; }
     </section>
 
     <section data-block="controls" class="controls">
-      <label class="control">Collegejaar
+      <label class="control" id="year-control">Getest collegejaar
         <select id="year-filter"></select>
       </label>
-      <label class="control">Model
+      <label class="control" id="model-control">Model
         <select id="model-filter"></select>
       </label>
       <label class="control" id="origin-control" hidden>Herkomst
         <select id="origin-filter"></select>
       </label>
     </section>
+
+    <p data-block="year-note" class="view-note" id="year-note"></p>
 
     <p data-block="view-note" class="view-note" id="view-note" role="status"></p>
 
@@ -287,23 +258,21 @@ code.plain { background: none; padding: 0; }
     <section data-block="groups" class="grid-2">
       <article class="card">
         <h2>Fout naar opleidingsgrootte</h2>
-        <p class="lede" id="size-lede">WAPE per grootteklasse (werkelijke instroom). Kleine opleidingen hebben vaak
-          een hogere relatieve fout: één student meer of minder telt daar zwaar.</p>
+        <p class="lede" id="size-lede"></p>
         <div class="chart" id="chart-size" role="img" aria-label="Fout per grootteklasse"></div>
         <div class="table-scroll"><table id="table-size"></table></div>
       </article>
       <article class="card">
         <h2>Fout naar examentype</h2>
-        <p class="lede">WAPE per examentype. Masters kennen meer late en internationale aanmelders,
-          wat de conversie van vooraanmelding naar inschrijving onzekerder maakt.</p>
+        <p class="lede">Masters krijgen meer late en internationale aanmelders. Daardoor is lastiger te voorspellen
+          hoeveel aanmelders ook echt beginnen.</p>
         <div class="chart" id="chart-exam" role="img" aria-label="Fout per examentype"></div>
         <div class="table-scroll"><table id="table-exam"></table></div>
       </article>
       <article class="card span-2" id="origin-card" hidden>
         <h2>Fout naar herkomst</h2>
-        <p class="lede">WAPE per herkomstgroep, gemeten per opleiding × herkomst. Fouten tussen
-          herkomstgroepen vallen hier niet tegen elkaar weg, dus deze WAPE ligt meestal hoger dan
-          die op opleidingsniveau. Kies een herkomst bovenaan om alle cijfers voor die groep te zien.</p>
+        <p class="lede">Gemeten per opleiding en herkomst. Te hoog bij de ene groep valt hier niet weg tegen te laag
+          bij de andere, dus deze fout is meestal groter dan die per opleiding. Kies een herkomst bovenaan om alle cijfers voor die groep te zien.</p>
         <div class="chart" id="chart-origin" role="img" aria-label="Fout per herkomst"></div>
         <div class="table-scroll"><table id="table-origin"></table></div>
       </article>
@@ -317,19 +286,19 @@ code.plain { background: none; padding: 0; }
       <details class="help">
         <summary>Hoe worden deze cijfers berekend?</summary>
         <dl>
-          <dt>Populatie</dt><dd><span id="population-note"></span><span id="population-text">Opleidingen met een bekende realisatie, gemeten op de voorspelweek.
+          <dt>Welke opleidingen</dt><dd><span id="population-note"></span><span id="population-text">Opleidingen waarvan de werkelijke instroom bekend is, gemeten in de gekozen week.
             Herkomstgroepen zijn opgeteld tot één opleiding.</span> Modellen worden vergeleken op dezelfde set opleidingen.</dd>
-          <dt>Prognose = gemeten</dt><dd>De fout wordt gemeten op precies de prognose die in de tabel staat: dezelfde
+          <dt>Dezelfde prognose</dt><dd>De fout wordt gemeten op precies de prognose die in de tabel staat: dezelfde
             herkomstgroepen, dezelfde week.<span id="unrealised-note"></span></dd>
           <dt>Alleen voorspelde herkomstgroepen</dt><dd>Heeft een herkomstgroep wel studenten maar geen voorspelling,
-            dan telt die groep niet mee in de cijfers: niet in de prognose, niet in de realisatie en niet in de naïeve
-            voorspelling. De opleiding telt mee met de groepen die wél voorspeld zijn.<span id="unpredicted-note"></span></dd>
-          <dt>WAPE</dt><dd>Som van absolute fouten gedeeld door de som van de werkelijke instroom.
-            Grote opleidingen wegen zwaarder; dit is de fout "per student".</dd>
-          <dt>MAPE</dt><dd>Gemiddelde procentuele fout per opleiding. Elke opleiding telt even zwaar,
-            dus kleine opleidingen trekken dit getal omhoog.</dd>
-          <dt>Bias</dt><dd>(Totaal voorspeld − totaal werkelijk) / totaal werkelijk. Positief betekent overschatting.</dd>
-          <dt>Naïef</dt><dd>De voorspelling "evenveel als vorig jaar". Een model hoort deze baseline te verslaan.</dd>
+            dan telt die groep niet mee in de cijfers: niet in de prognose, niet in de werkelijke instroom en niet in de
+            instroom van vorig jaar. De opleiding telt mee met de groepen die wél voorspeld zijn.<span id="unpredicted-note"></span></dd>
+          <dt>Ernaast (WAPE)</dt><dd>Alle afwijkingen opgeteld, te hoog en te laag, gedeeld door de werkelijke instroom.
+            Grote opleidingen wegen zwaarder.</dd>
+          <dt>Ernaast per opleiding (MAPE)</dt><dd>Gemiddelde afwijking in procenten waarbij elke opleiding even zwaar telt.
+            Kleine opleidingen trekken dit getal omhoog.</dd>
+          <dt>Te hoog of te laag (bias)</dt><dd>Totaal voorspeld min totaal werkelijk, gedeeld door totaal werkelijk. Een plus betekent te hoog.</dd>
+          <dt>Evenveel als vorig jaar</dt><dd>De eenvoudigste voorspelling die je kunt doen. Een model hoort die te verslaan.</dd>
           <dt>Uitgesloten</dt><dd id="excluded-note">Numerus-fixusopleidingen: hun instroom wordt door de capaciteit bepaald.</dd>
         </dl>
       </details>
@@ -347,7 +316,7 @@ code.plain { background: none; padding: 0; }
       <div class="table-wrap"><table id="table-programmes"></table></div>
       <p class="chart-note" id="table-note"></p>
       <details class="help">
-        <summary>Hoe wordt de betrouwbaarheid bepaald?</summary>
+        <summary>Wat betekenen de labels?</summary>
         <dl id="trust-help"></dl>
       </details>
     </article>
@@ -369,25 +338,25 @@ code.plain { background: none; padding: 0; }
     </section>
 
     <article data-block="cwf" class="card" id="cwf-card" hidden>
-      <h2>Predictie-interval en betrouwbaarheid</h2>
-      <p class="lede">Per opleiding × herkomst de CWF-prognose met 95%-predictie-interval en een
-        betrouwbaarheidslabel. <b>Groen</b>: de cyclus is ver gevorderd en het model zat in eerdere
-        jaren op dit moment steeds dichtbij. <b>Oranje</b>: bruikbare indicatie. <b>Rood</b>: alleen
-        een indicatie (weinig historie, vroeg in de cyclus of grote fouten in het verleden).</p>
+      <h2 id="cwf-title">Prognose, marge en label</h2>
+      <p class="lede">Per opleiding en herkomst. De marge is het gebied waar de instroom naar verwachting in 95 van de
+        100 gevallen binnen valt. <b>Groen</b>: bijna alle aanmeldingen zijn binnen en het model zat in eerdere jaren
+        steeds dichtbij. <b>Oranje</b>: een bruikbare indicatie. <b>Rood</b>: wees voorzichtig, want het is nog vroeg,
+        er zijn weinig eerdere jaren of het model zat er eerder ver naast.</p>
       <div class="tiles" id="cwf-tiles"></div>
       <div class="table-tools">
-        <input type="search" id="cwf-search" placeholder="Zoek opleiding" aria-label="Zoek opleiding in de intervaltabel">
+        <input type="search" id="cwf-search" placeholder="Zoek opleiding" aria-label="Zoek opleiding in de tabel met marges">
       </div>
       <div class="table-wrap"><table id="table-cwf"></table></div>
       <p class="chart-note" id="cwf-note"></p>
     </article>
 
     <section data-block="empty" class="notice" id="perf-empty" hidden>
-      <h2>Nog geen modelperformance te tonen</h2>
-      <p>Er is geen realisatie (werkelijke instroom) voor de voorspelde collegejaren, dus de fout valt nog niet te meten.
-        Draai een backtest over afgeronde jaren om de prestaties van het model te zien, bijvoorbeeld:</p>
+      <h2>Hoe goed was het model? Dat weten we nog niet</h2>
+      <p>De werkelijke instroom van dit collegejaar is nog niet bekend. Wil je zien hoe dicht het model er in
+        eerdere jaren bij zat? Open dan de pagina Benchmark in de grafische interface, of voorspel afgeronde jaren
+        op de opdrachtregel:</p>
       <p style="margin-top:8px"><code id="backtest-cmd"></code></p>
-      <p style="margin-top:8px">Via de Python-API geef je realisaties mee met <code>data_student_numbers</code> en een lijst afgeronde jaren als <code>year</code>.</p>
     </section>
 
     <article data-block="trend" class="card" id="trend-card">
@@ -422,6 +391,9 @@ code.plain { background: none; padding: 0; }
   const NAIVE = "Naief_vorig_jaar";
   const IS_FINAL = META.track === "final";
   const CWF = DATA.cwf;
+  // Een CWF-run toont overal het eigen label van het model (Groen/Oranje/Rood) in
+  // plaats van een betrouwbaarheid die pas na een test over eerdere jaren bekend is.
+  const CWF_RUN = !!META.cwfLabels;
 
   const pct = new Intl.NumberFormat("nl-NL", { style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const pct0 = new Intl.NumberFormat("nl-NL", { style: "percent", maximumFractionDigits: 0 });
@@ -447,23 +419,23 @@ code.plain { background: none; padding: 0; }
     return {
       text: v("--text"), text2: v("--text-2"), muted: v("--muted"), grid: v("--grid"), axis: v("--axis"),
       surface: v("--surface"), history: v("--history"), historyStrong: v("--history-strong"),
-      s1: v("--series-1"), s2: v("--series-2"), s3: v("--series-3"), s4: v("--series-4"), ens: v("--series-ens"),
-      baseline: v("--baseline"), good: v("--good"), bad: v("--bad"), statusBad: v("--status-bad"),
+      blue: v("--blue"), orange: v("--orange"), green: v("--green"), yellow: v("--yellow"),
+      baseline: v("--baseline"),
     };
   }
-  // Kleur volgt het model, op elke pagina dezelfde (nooit de rangorde).
+  // Kleur volgt het model, op elke pagina dezelfde (nooit de rangorde). De
+  // eindprognose (CWF of het ensemble) is altijd blauw; die twee staan nooit samen.
   function modelColor(key, t) {
     if (key === NAIVE) return t.baseline;
-    if (key === "SARIMA_cumulative") return t.s1;
-    if (key === "Prognose_ratio") return t.s2;
-    if (key === "SARIMA_individual") return t.s3;
-    if (key === "Prognose_cwf") return t.s4;
-    return t.ens;
+    if (key === "SARIMA_cumulative") return t.orange;
+    if (key === "Prognose_ratio") return t.green;
+    if (key === "SARIMA_individual") return t.yellow;
+    return t.blue;
   }
   function baseLayout(t, extra) {
     return Object.assign({
       paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)",
-      font: { family: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif", size: 12, color: t.text2 },
+      font: { family: "'General Sans', 'Plus Jakarta Sans', system-ui, sans-serif", size: 12, color: t.text2 },
       margin: { l: 56, r: 16, t: 8, b: 44 },
       hoverlabel: { bgcolor: t.surface, bordercolor: t.axis, font: { color: t.text, size: 12 } },
       legend: { orientation: "h", y: 1.02, yanchor: "bottom", x: 0, font: { color: t.text2 } },
@@ -486,11 +458,11 @@ code.plain { background: none; padding: 0; }
   const chartModel = () => (PERF.models.some(m => m.key === state.model) ? state.model : (PERF.models[0] || {}).key);
   const isOrigin = () => state.origin !== ALL;
   const viewLabel = () => (isOrigin() ? `herkomst ${state.origin}` : "alle herkomsten");
-  const unitWord = () => (isOrigin() ? "opleiding-jaren (alleen herkomst " + state.origin + ")" : "opleiding-jaren");
+  const unitWord = () => (isOrigin() ? "voorspellingen (alleen herkomst " + state.origin + ")" : "voorspellingen");
 
   const LAYOUT = IS_FINAL
-    ? ["forecast", "controls", "view-note", "table", "forecast-extra", "tiles", "groups", "units", "empty"]
-    : ["cwf", "controls", "view-note", "tiles", "groups", "units", "table", "empty", "trend"];
+    ? ["forecast", "controls", "year-note", "view-note", "table", "forecast-extra", "tiles", "groups", "units", "empty"]
+    : ["cwf", "controls", "year-note", "view-note", "tiles", "groups", "units", "table", "empty", "trend"];
   document.querySelectorAll("[data-block]").forEach(el => {
     const i = LAYOUT.indexOf(el.dataset.block);
     el.style.order = i < 0 ? 99 : i;
@@ -501,8 +473,9 @@ code.plain { background: none; padding: 0; }
   if (IS_FINAL && FC) { block("forecast").hidden = false; block("forecast-extra").hidden = false; }
 
   document.getElementById("page-title").textContent = PAGE.title;
+  document.getElementById("cwf-title").textContent = `Prognose ${META.year}, marge en label`;
   const sub = [`Prognose ${META.year}`];
-  if (META.week != null) sub.push(`voorspelweek ${META.week}`);
+  if (META.week != null) sub.push(`week ${META.week}`);
   document.getElementById("subtitle").textContent = sub.join(" · ");
   if (META.nNumerusFixus > 0) {
     document.getElementById("excluded-note").textContent =
@@ -528,7 +501,8 @@ code.plain { background: none; padding: 0; }
     ["tiles", "groups", "units"].forEach(b => { block(b).hidden = !hasPerf; });
     // Met meer dan drie reeksen passen grafiek en tabel niet naast elkaar.
     block("groups").style.gridTemplateColumns = PERF.models.length > 3 ? "minmax(0, 1fr)" : "";
-    block("table").hidden = !hasTable;
+    // Zonder geteste jaren zou de CWF-pagina dezelfde prognoses twee keer tonen.
+    block("table").hidden = !hasTable || (!!CWF && !hasEval);
     block("controls").hidden = !hasTable && !hasPerf && !ORIGINS.length;
     block("empty").hidden = hasPerf;
 
@@ -540,43 +514,50 @@ code.plain { background: none; padding: 0; }
     yf.innerHTML = opts.map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join("");
     yf.value = state.year;
     yf.disabled = years.length < 2;
+    document.getElementById("year-control").hidden = years.length < 2;
+    // Een lopend jaar staat niet in het filter: zonder werkelijke instroom is er geen fout.
+    const yearNote = document.getElementById("year-note");
+    yearNote.classList.toggle("is-on", hasPerf && !years.map(Number).includes(META.year));
+    yearNote.textContent = `De prognose voor ${META.year} staat ${CWF || IS_FINAL ? "hierboven" : "in de tabel per opleiding"}. ` +
+      "We weten nog niet hoeveel studenten er echt beginnen. Daarom gaan de foutcijfers alleen over eerdere jaren.";
     const mf = document.getElementById("model-filter");
     mf.innerHTML = tableModels.map(m => `<option value="${m.key}">${esc(m.label)}</option>`).join("");
     mf.value = state.model || "";
     mf.disabled = mf.options.length < 2;
+    document.getElementById("model-control").hidden = mf.options.length < 2;
 
     document.getElementById("intro").textContent = PAGE.question + (hasPerf
       ? ` Gemeten op ${num.format(PERF.units.length)} ${unitWord()} waarvan de werkelijke instroom bekend is, ` +
-        `vergeleken met ${PERF.models.length > 2 ? "de andere modellen en " : ""}een naïeve voorspelling.`
+        `vergeleken met ${PERF.models.length > 2 ? "de andere modellen en " : ""}een simpele aanname: evenveel als vorig jaar.`
       : "");
     document.getElementById("footer").textContent = "Gegenereerd door studentprognose · " + (isOrigin()
-      ? `cijfers per opleiding voor herkomst ${state.origin}, gemeten op de voorspelweek.`
-      : "alle cijfers op opleidingsniveau, gemeten op de voorspelweek.");
+      ? `cijfers per opleiding voor herkomst ${state.origin}, gemeten in de gekozen week.`
+      : "alle cijfers op opleidingsniveau, gemeten in de gekozen week.");
     const note = document.getElementById("view-note");
     note.classList.toggle("is-on", isOrigin());
     note.innerHTML = isOrigin()
-      ? `Je bekijkt alleen <strong>herkomst ${esc(state.origin)}</strong>: prognose, fout, betrouwbaarheid en naïeve ` +
-        `voorspelling gaan over de studenten uit deze groep, niet over de hele opleiding.`
+      ? `Je bekijkt alleen <strong>herkomst ${esc(state.origin)}</strong>: alle cijfers ` +
+        `gaan over de studenten uit deze groep, niet over de hele opleiding.`
       : "";
     document.getElementById("population-note").textContent = PERF.nUnitsAll > PERF.units.length
       ? `${num.format(PERF.units.length)} van ${num.format(PERF.nUnitsAll)} ${unitWord()}: de rest viel af omdat niet elk model er een voorspelling voor had. `
       : "";
     document.getElementById("population-text").textContent = isOrigin()
-      ? `Opleidingen met studenten uit herkomst ${state.origin} in een jaar met bekende realisatie, gemeten op de voorspelweek. ` +
+      ? `Opleidingen met studenten uit herkomst ${state.origin} in een jaar waarvan de werkelijke instroom bekend is, gemeten in de gekozen week. ` +
         "Elke opleiding telt alleen met deze herkomstgroep."
-      : "Opleidingen met een bekende realisatie, gemeten op de voorspelweek. Herkomstgroepen zijn opgeteld tot één opleiding.";
+      : "Opleidingen waarvan de werkelijke instroom bekend is, gemeten in de gekozen week. Herkomstgroepen zijn opgeteld tot één opleiding.";
     document.getElementById("unrealised-note").textContent = PERF.nUnrealised > 0
-      ? ` ${num.format(PERF.nUnrealised)} herkomstgroep(en) hadden een voorspelling maar geen realisatie; die tellen mee als 0 werkelijke studenten.`
+      ? ` ${num.format(PERF.nUnrealised)} herkomstgroep(en) hadden wel een voorspelling maar geen studenten; die tellen mee als 0 werkelijke studenten.`
       : "";
     document.getElementById("unpredicted-note").textContent = PERF.nUnpredicted > 0
       ? ` In deze weergave gaat het om ${num.format(PERF.nUnpredicted)} herkomstgroep(en) met samen ` +
         `${num.format(PERF.nUnpredictedStudents)} studenten.`
       : " In deze weergave had elke herkomstgroep met studenten een voorspelling.";
     document.getElementById("size-lede").textContent = isOrigin()
-      ? `WAPE per grootteklasse, op basis van de werkelijke instroom uit herkomst ${state.origin}. Kleine groepen hebben vaak een hogere relatieve fout.`
-      : "WAPE per grootteklasse (werkelijke instroom). Kleine opleidingen hebben vaak een hogere relatieve fout: één student meer of minder telt daar zwaar.";
+      ? `Ingedeeld naar de werkelijke instroom uit herkomst ${state.origin}. Bij kleine groepen telt elke student zwaar mee.`
+      : "Ingedeeld naar de werkelijke instroom. Bij kleine opleidingen telt elke student zwaar mee, dus daar is de fout vaak groter.";
     document.getElementById("units-lede").textContent =
-      `Elke stip is een opleiding in één collegejaar${isOrigin() ? ` (alleen herkomst ${state.origin})` : ""}. Boven de nullijn is overschat, eronder onderschat.` +
+      `Elke stip is een opleiding in één collegejaar${isOrigin() ? ` (alleen herkomst ${state.origin})` : ""}. Boven de nullijn was de prognose te hoog, eronder te laag.` +
       " Klik op een stip om dezelfde opleiding in de andere jaren te markeren; klik nogmaals om de markering te wissen.";
     if (hasTable) renderTrustHelp();
     if (hasTrend) refreshProgrammeList();
@@ -629,23 +610,30 @@ code.plain { background: none; padding: 0; }
       const ch = K.prognoseComparable / K.prevTotal - 1;
       tiles.push(`<div class="tile"><div class="label">Verandering t.o.v. ${META.year - 1}</div>
         <div class="value">${fmtSigned(ch)}</div>
-        <div class="sub">${num.format(K.prevTotal)} → ${num.format(K.prognoseComparable)} (${num.format(K.nComparable)} opleidingen met realisatie vorig jaar)</div></div>`);
+        <div class="sub">${num.format(K.prevTotal)} → ${num.format(K.prognoseComparable)} (${num.format(K.nComparable)} opleidingen die vorig jaar ook bestonden)</div></div>`);
     }
     const rows = programmeRows(tableModels.length ? tableModels[0].key : null);
-    const vol = { hoog: 0, middel: 0, laag: 0, onbekend: 0, nf: 0 };
+    const vol = zeroCounts();
     let tot = 0;
-    rows.forEach(r => { if (r.prognose != null) { vol[r.nf ? "nf" : r.t] += r.prognose; tot += r.prognose; } });
-    if (tot > 0) {
+    rows.forEach(r => { if (r.prognose != null) { vol[r.t] += r.prognose; tot += r.prognose; } });
+    if (tot > 0 && CWF_RUN) {
+      const share = l => vol[l] / tot;
+      const n = l => rows.filter(r => r.t === l && r.prognose != null).length;
+      const color = { Groen: "good", Oranje: "warn", Rood: "bad" };
+      tiles.push(`<div class="tile"><div class="label">Verwachte studenten per label</div>
+        <div class="mix" aria-hidden="true">${LEVELS.map(l => (vol[l] ? `<i style="flex:${share(l)};background:var(--status-${color[l]})"></i>` : "")).join("")}</div>
+        <div class="sub">${LEVELS.map(l => `${l} ${pct0.format(share(l))} (${n(l)} opl.)`).join(" · ")}</div></div>`);
+    } else if (tot > 0 && vol.onbekend < tot) {
       const ok = (vol.hoog + vol.middel) / tot;
       tiles.push(`<div class="tile"><div class="label">Prognose met betrouwbaarheid hoog of middel</div>
         <div class="value">${pct0.format(ok)}</div>
-        <div class="sub">van de verwachte studenten · laag ${pct0.format(vol.laag / tot)} · onbekend ${pct0.format((vol.onbekend + vol.nf) / tot)}</div></div>`);
+        <div class="sub">van de verwachte studenten · laag ${pct0.format(vol.laag / tot)} · nog niet getest ${pct0.format((vol.onbekend + vol.nf) / tot)}</div></div>`);
     }
     if (K && K.actualTotal != null) {
       const err = K.total / K.actualTotal - 1;
       tiles.push(`<div class="tile"><div class="label">Werkelijk ${META.year}</div>
         <div class="value">${num.format(K.actualTotal)}</div>
-        <div class="sub">prognose zat er ${fmtSigned(err)} naast</div></div>`);
+        <div class="sub">prognose was ${err >= 0 ? "te hoog" : "te laag"}: ${fmtPct(Math.abs(err))}</div></div>`);
     } else if (!isOrigin() && FC.nf.length) {
       const over = FC.nf.filter(r => r.prognose > r.cap).length;
       tiles.push(`<div class="tile"><div class="label">Numerus fixus boven capaciteit</div>
@@ -686,7 +674,7 @@ code.plain { background: none; padding: 0; }
         { type: "bar", orientation: "h", name: `Prognose ${META.year}`, y: NF.map(r => pname(r.p)), x: NF.map(r => r.prognose),
           marker: { color: modelColor(ens, t), cornerradius: 4 }, hovertemplate: "Prognose: %{x:,.0f}<extra></extra>" },
         { type: "scatter", mode: "markers", name: "Capaciteit", y: NF.map(r => pname(r.p)), x: NF.map(r => r.cap),
-          marker: { symbol: "line-ns", size: 22, line: { width: 3, color: t.statusBad } }, hovertemplate: "Capaciteit: %{x:,.0f}<extra></extra>" },
+          marker: { symbol: "line-ns", size: 22, line: { width: 3, color: t.text } }, hovertemplate: "Capaciteit: %{x:,.0f}<extra></extra>" },
       ], baseLayout(t, { height: Math.max(220, 60 + NF.length * 44),
         margin: { l: Math.min(320, Math.max(90, 16 + 7 * Math.max(...NF.map(r => pname(r.p).length)))), r: 16, t: 8, b: 36 } }), CONFIG);
       document.getElementById("table-nf").innerHTML =
@@ -705,45 +693,44 @@ code.plain { background: none; padding: 0; }
     const naive = rowsFor(summary.total, NAIVE)[0];
     if (!tot) { document.getElementById("tiles").innerHTML = ""; return; }
     const tiles = [];
-    tiles.push(`<div class="tile"><div class="label">Fout per student (WAPE)</div>
+    tiles.push(`<div class="tile"><div class="label">Zo ver zat het model ernaast</div>
       <div class="value">${fmtPct(tot.wape)}</div>
-      <div class="sub">${esc(labelOfModel(m))} · MAPE ${fmtPct(tot.mape)}</div></div>`);
+      <div class="sub">${esc(labelOfModel(m))}, alle opleidingen samen</div></div>`);
     if (naive) {
       const skill = naive.wape ? 1 - tot.wape / naive.wape : null;
-      const cls = skill == null ? "" : skill >= 0 ? "pos" : "neg";
       const word = skill == null ? "–" : `${pct0.format(Math.abs(skill))} ${skill >= 0 ? "beter" : "slechter"}`;
-      tiles.push(`<div class="tile"><div class="label">Tegenover naïeve voorspelling</div>
-        <div class="value ${cls}">${word}</div>
-        <div class="sub">naïef (vorig jaar): WAPE <strong>${fmtPct(naive.wape)}</strong></div></div>`);
+      tiles.push(`<div class="tile"><div class="label">Vergeleken met evenveel als vorig jaar</div>
+        <div class="value">${word}</div>
+        <div class="sub">die aanname zat er <strong>${fmtPct(naive.wape)}</strong> naast</div></div>`);
     } else {
-      tiles.push(`<div class="tile"><div class="label">Tegenover naïeve voorspelling</div>
-        <div class="value">–</div><div class="sub">geen realisatie van het jaar ervoor</div></div>`);
+      tiles.push(`<div class="tile"><div class="label">Vergeleken met evenveel als vorig jaar</div>
+        <div class="value">–</div><div class="sub">instroom van het jaar ervoor is niet bekend</div></div>`);
     }
-    const biasWord = tot.bias > 0 ? "overschat in totaal" : tot.bias < 0 ? "onderschat in totaal" : "geen systematische afwijking";
-    tiles.push(`<div class="tile"><div class="label">Systematische afwijking</div>
+    const biasWord = tot.bias > 0 ? "in totaal te hoog voorspeld" : tot.bias < 0 ? "in totaal te laag voorspeld" : "in totaal precies goed";
+    tiles.push(`<div class="tile"><div class="label">Te hoog of te laag</div>
       <div class="value">${fmtSigned(tot.bias)}</div><div class="sub">${biasWord}</div></div>`);
-    tiles.push(`<div class="tile"><div class="label">Binnen ${pct0.format(META.within)} van de realisatie</div>
+    tiles.push(`<div class="tile"><div class="label">Hooguit ${pct0.format(META.within)} ernaast</div>
       <div class="value">${fmtPct(tot.within)}</div>
-      <div class="sub">van ${num.format(tot.n)} opleiding-jaren</div></div>`);
+      <div class="sub">van ${num.format(tot.n)} voorspellingen (opleiding per jaar)</div></div>`);
     document.getElementById("tiles").innerHTML = tiles.join("");
   }
 
   function renderGroupChart(el, rows, t) {
     const groups = [...new Set(rows.map(r => r.group))];
     const nByGroup = Object.fromEntries(groups.map(g => [g, (rows.find(r => r.group === g) || {}).n]));
-    const xLabels = groups.map(g => `${g}<br><span style="font-size:11px">n = ${num.format(nByGroup[g])}</span>`);
+    const xLabels = groups.map(g => `${g}<br><span style="font-size:12px">${num.format(nByGroup[g])}×</span>`);
     const traces = PERF.models.map(m => {
       const rr = groups.map(g => rows.find(r => r.group === g && r.model === m.key) || {});
       return {
         type: "bar", name: m.label, x: xLabels, y: rr.map(r => r.wape),
         marker: { color: modelColor(m.key, t), cornerradius: 4, line: { color: t.surface, width: 1 } },
         customdata: rr.map(r => [fmtPct(r.wape), fmtPct(r.mape), fmtSigned(r.bias), fmtPct(r.within), num.format(r.n || 0)]),
-        hovertemplate: `<b>${esc(m.label)}</b><br>WAPE %{customdata[0]}<br>MAPE %{customdata[1]}<br>Bias %{customdata[2]}` +
-          `<br>Binnen ${pct0.format(META.within)}: %{customdata[3]}<br>n = %{customdata[4]}<extra></extra>`,
+        hovertemplate: `<b>${esc(m.label)}</b><br>%{customdata[0]} ernaast<br>Gemiddeld per opleiding %{customdata[1]}<br>Te hoog of te laag %{customdata[2]}` +
+          `<br>Hooguit ${pct0.format(META.within)} ernaast: %{customdata[3]}<br>Voorspellingen: %{customdata[4]}<extra></extra>`,
       };
     });
     const layout = baseLayout(t, { barmode: "group", bargap: 0.3, bargroupgap: 0.1, height: 320 });
-    layout.yaxis = Object.assign(layout.yaxis, { tickformat: ".0%", rangemode: "tozero", title: { text: "WAPE", font: { color: t.muted } } });
+    layout.yaxis = Object.assign(layout.yaxis, { tickformat: ".0%", rangemode: "tozero", title: { text: "Ernaast", font: { color: t.muted } } });
     layout.xaxis = Object.assign(layout.xaxis, { showgrid: false });
     Plotly.react(el, traces, layout, CONFIG);
   }
@@ -751,9 +738,9 @@ code.plain { background: none; padding: 0; }
   function renderGroupTable(el, rows, t) {
     const groups = [...new Set(rows.map(r => r.group))];
     const primary = chartModel();
-    const head = `<thead><tr><th scope="col">Groep</th><th scope="col">n</th>` +
+    const head = `<thead><tr><th scope="col">Groep</th><th scope="col">Aantal</th>` +
       PERF.models.map(m => `<th scope="col" title="${esc(m.label)}"><span class="swatch" style="background:${modelColor(m.key, t)}"></span>${esc(m.short)}</th>`).join("") +
-      `<th scope="col">Bias ${esc(shortOfModel(primary))}</th></tr></thead>`;
+      `<th scope="col">Te hoog of te laag</th></tr></thead>`;
     const body = groups.map(g => {
       const rr = PERF.models.map(m => rows.find(r => r.group === g && r.model === m.key) || {});
       const best = Math.min(...rr.map(r => (r.wape == null ? Infinity : r.wape)));
@@ -807,25 +794,25 @@ code.plain { background: none; padding: 0; }
     const lim = Math.min(Math.max(0.3, ...ys.map(Math.abs)) * 1.05, 2);
     const layout = baseLayout(t, { height: 460, hovermode: "closest" });
     layout.xaxis = Object.assign(layout.xaxis, {
-      type: "log", title: { text: "Werkelijke instroom (log-schaal)", font: { color: t.muted } },
+      type: "log", title: { text: "Werkelijke instroom", font: { color: t.muted } },
       tickvals: [1, 5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000], tickformat: "d",
     });
     layout.yaxis = Object.assign(layout.yaxis, {
       tickformat: "+.0%", range: [-Math.min(lim, 1.05), lim], zeroline: true, zerolinewidth: 1.5,
-      title: { text: `Relatieve fout ${label}`, font: { color: t.muted } },
+      title: { text: "Te laag  ←  prognose  →  te hoog", font: { color: t.muted } },
     });
     layout.shapes = [{ type: "rect", xref: "paper", x0: 0, x1: 1, y0: -META.within, y1: META.within,
       fillcolor: color, opacity: 0.07, line: { width: 0 }, layer: "below" }];
     layout.annotations = [{ xref: "paper", x: 1, xanchor: "right", y: META.within, yanchor: "bottom",
-      text: `± ${pct0.format(META.within)}`, showarrow: false, font: { color: t.muted, size: 11 } }];
+      text: `± ${pct0.format(META.within)}`, showarrow: false, font: { color: t.muted, size: 12 } }];
     const clipped = ys.filter(y => y > lim || y < -Math.min(lim, 1.05)).length;
     const notes = [];
     if (hl != null) {
-      notes.push(`Gemarkeerd: ${pname(hl)} (${num.format(own.length)} ${own.length === 1 ? "opleiding-jaar" : "opleiding-jaren"}). ` +
+      notes.push(`Gemarkeerd: ${pname(hl)} (${num.format(own.length)} ${own.length === 1 ? "jaar" : "jaren"}). ` +
         "Klik nogmaals op een gemarkeerde stip om de markering te wissen.");
     }
     if (clipped) {
-      notes.push(`${num.format(clipped)} van ${num.format(units.length)} opleiding-jaren hebben een fout boven ${pct0.format(lim)} en vallen buiten beeld.`);
+      notes.push(`${num.format(clipped)} van ${num.format(units.length)} voorspellingen hebben een fout boven ${pct0.format(lim)} en vallen buiten beeld.`);
     }
     document.getElementById("units-note").textContent = notes.join(" ");
     const el = document.getElementById("chart-units");
@@ -843,24 +830,29 @@ code.plain { background: none; padding: 0; }
   }
 
   // ── Tabel per opleiding ──────────────────────────────────────────
-  const TRUST_ORDER = { hoog: 0, middel: 1, laag: 2, onbekend: 3, nf: 4 };
-  const TRUST_LABEL = { hoog: "Hoog", middel: "Middel", laag: "Laag", onbekend: "Onbekend", nf: "Numerus fixus" };
-  let hasNaive = false, hasCurrentActual = false;
+  const TRUST_ORDER = { Groen: 0, Oranje: 1, Rood: 2, hoog: 0, middel: 1, laag: 2, onbekend: 3, nf: 4 };
+  const TRUST_LABEL = { Groen: "Groen", Oranje: "Oranje", Rood: "Rood", hoog: "Hoog", middel: "Middel", laag: "Laag", onbekend: "Nog niet getest", nf: "Numerus fixus" };
+  let hasNaive = false, hasCurrentActual = false, hasEval = false;
   const table = { sort: "prognose", dir: -1, trust: "alle", query: "", expanded: new Set() };
   const badge = t => `<span class="badge ${t === "nf" ? "onbekend" : t}">${TRUST_LABEL[t]}</span>`;
 
   // Betrouwbaarheid gaat over het hele trackrecord en volgt dus niet het jaarfilter:
   // met één jaar zou "hoog" (minstens twee jaren) nooit haalbaar zijn.
+  const LEVELS = CWF_RUN ? ["Groen", "Oranje", "Rood"] : ["hoog", "middel", "laag"];
+  const zeroCounts = () => Object.fromEntries([...LEVELS, "onbekend", "nf"].map(k => [k, 0]));
   let trustIndex = {};
   function rebuildIndexes() {
     trustIndex = {};
     (PERF.programmes.alle || []).forEach(r => { trustIndex[`${r.p}|${r.e}`] = r; });
     hasNaive = PERF.models.some(m => m.key === NAIVE) || (PERF.programmes.alle || []).some(r => r.m[NAIVE] && r.m[NAIVE].w != null);
+    hasEval = (PERF.programmes.alle || []).some(r => Object.values(r.m).some(v => v.w != null));
     hasCurrentActual = Object.values(PERF.current).some(c => c.a != null);
   }
   function trustOf(p, e, m) {
     const cur = PERF.current[`${p}|${e}`];
+    if (cur && cur.l) return cur.l;
     if (cur && cur.nf) return "nf";
+    if (CWF_RUN) return "onbekend";
     const r = trustIndex[`${p}|${e}`];
     return (r && r.m[m] && r.m[m].t) || "onbekend";
   }
@@ -888,7 +880,7 @@ code.plain { background: none; padding: 0; }
       return {
         key, p: r.p, e: r.e, faculty: cur.f || tp.faculty || "", n: mm.n || 0,
         a: mm.a !== undefined ? mm.a : r.a, nf: !!cur.nf,
-        w: mm.w, b: mm.b, t: cur.nf ? "nf" : (tr && tr.m[m] && tr.m[m].t) || "onbekend",
+        w: mm.w, b: mm.b, t: cur.l || (cur.nf ? "nf" : (!CWF_RUN && tr && tr.m[m] && tr.m[m].t) || "onbekend"),
         wn: mm.wn !== undefined ? mm.wn : (r.m[NAIVE] ? r.m[NAIVE].w : null),
         prognose, marge: prognose != null && mm.w != null ? prognose * mm.w : null,
         prev: prev != null ? prev : null,
@@ -921,26 +913,26 @@ code.plain { background: none; padding: 0; }
   }
 
   function columns() {
-    const short = shortOfModel(state.model);
     const c = {
       p: { key: "p", label: "Opleiding", num: false },
-      t: { key: "t", label: "Betrouwbaarheid", num: false, title: "Over alle geëvalueerde jaren, los van het jaarfilter" },
-      n: { key: "n", label: "Jaren", num: true, title: "Aantal geëvalueerde collegejaren" },
-      a: { key: "a", label: "Gem. instroom", num: true, title: "Gemiddelde werkelijke instroom in de geëvalueerde jaren" },
-      w: { key: "w", label: `WAPE ${short}`, num: true },
-      wn: { key: "wn", label: "WAPE naïef", num: true, title: "Fout van de voorspelling 'evenveel als vorig jaar'" },
-      b: { key: "b", label: `Bias ${short}`, num: true, title: "Positief = overschat" },
-      prognose: { key: "prognose", label: `Prognose ${META.year}`, num: true, title: "Prognose op de voorspelweek, ± de typische fout (prognose × WAPE)" },
+      t: { key: "t", label: CWF_RUN ? "Label" : "Betrouwbaarheid", num: false, title: CWF_RUN ? "Label van het CWF-model; per opleiding dat van de herkomst met de meeste verwachte studenten" : "Over alle geteste jaren, los van het jaarfilter" },
+      n: { key: "n", label: "Jaren", num: true, title: "Aantal collegejaren waarin het model getest is" },
+      a: { key: "a", label: "Gem. instroom", num: true, title: "Gemiddelde werkelijke instroom in de geteste jaren" },
+      w: { key: "w", label: "Ernaast", num: true, title: "Gemiddelde afwijking van dit model in eerdere jaren (WAPE)" },
+      wn: { key: "wn", label: "Vorig jaar ernaast", num: true, title: "Fout van de voorspelling 'evenveel als vorig jaar'" },
+      b: { key: "b", label: "Te hoog of te laag", num: true, title: "Plus = gemiddeld te hoog voorspeld (bias)" },
+      prognose: { key: "prognose", label: `Prognose ${META.year}`, num: true, title: "Prognose in de gekozen week, ± de gemiddelde afwijking in eerdere jaren" },
       prev: { key: "prev", label: `Werkelijk ${META.year - 1}`, num: true },
       delta: { key: "delta", label: "Verschil", num: true, title: `Prognose ${META.year} t.o.v. werkelijk ${META.year - 1}` },
       actual: { key: "actual", label: `Werkelijk ${META.year}`, num: true },
       err: { key: "err", label: `Fout ${META.year}`, num: true,
-        title: `Prognose min werkelijk ${META.year}, in studenten en als percentage van werkelijk. Positief = overschat` },
+        title: `Prognose min werkelijk ${META.year}, in studenten en als percentage van werkelijk. Plus = te hoog voorspeld` },
     };
     const order = IS_FINAL
       ? ["p", "t", "prognose", "prev", "delta", "w", "wn", "b", "actual", "err"]
       : ["p", "t", "n", "a", "w", "wn", "b", "prognose", "actual", "err"];
     return order
+      .filter(k => !["n", "a", "w", "wn", "b"].includes(k) || hasEval)
       .filter(k => k !== "wn" || hasNaive)
       .filter(k => (k !== "actual" && k !== "err") || hasCurrentActual)
       .map(k => c[k]);
@@ -955,7 +947,7 @@ code.plain { background: none; padding: 0; }
   function filteredRows() {
     const q = table.query.trim().toLowerCase();
     let rows = programmeRows();
-    const counts = { alle: rows.length, hoog: 0, middel: 0, laag: 0, onbekend: 0, nf: 0 };
+    const counts = Object.assign({ alle: rows.length }, zeroCounts());
     rows.forEach(r => { counts[r.t] += 1; });
     if (table.trust !== "alle") rows = rows.filter(r => r.t === table.trust);
     if (q) rows = rows.filter(r => `${pname(r.p)} ${r.e} ${r.faculty}`.toLowerCase().includes(q));
@@ -970,7 +962,7 @@ code.plain { background: none; padding: 0; }
   }
 
   function renderChips(counts) {
-    const order = ["alle", "hoog", "middel", "laag", "onbekend", "nf"];
+    const order = ["alle", ...LEVELS, "onbekend", "nf"];
     document.getElementById("trust-chips").innerHTML = order
       .filter(k => k === "alle" || counts[k] > 0 || table.trust === k)
       .map(k => `<button type="button" class="chip" data-trust="${k}" aria-pressed="${table.trust === k}">` +
@@ -986,7 +978,7 @@ code.plain { background: none; padding: 0; }
     const byOrigin = expandable ? originRows() : {};
     const head = "<thead><tr>" + cols.map(c => {
       const sort = table.sort === c.key ? (table.dir > 0 ? "ascending" : "descending") : "none";
-      return `<th scope="col" aria-sort="${sort}"${c.title ? ` title="${esc(c.title)}"` : ""}>` +
+      return `<th scope="col"${c.num ? "" : ' style="text-align:left"'} aria-sort="${sort}"${c.title ? ` title="${esc(c.title)}"` : ""}>` +
         `<button type="button" class="sort" data-key="${c.key}">${esc(c.label)}</button></th>`;
     }).join("") + "</tr></thead>";
     const cell = (r, c, sub) => {
@@ -1007,7 +999,7 @@ code.plain { background: none; padding: 0; }
           const code = hasTrend && byCode[r.p]
             ? `<button type="button" class="link" data-code="${esc(r.p)}">${esc(pname(r.p))}</button>`
             : `<strong>${esc(pname(r.p))}</strong>`;
-          return `<th scope="row">${toggle}${code} <span class="sub">${esc([r.e, r.faculty].filter(Boolean).join(" · "))}</span></th>`;
+          return `<th scope="row"><div class="name-cell">${toggle}<div>${code} <span class="sub">${esc([r.e, r.faculty].filter(Boolean).join(" · "))}</span></div></div></th>`;
         }
         case "n": return `<td>${r.n || "–"}</td>`;
         case "a": return `<td>${r.a == null ? "–" : num.format(r.a)}</td>`;
@@ -1047,7 +1039,7 @@ code.plain { background: none; padding: 0; }
     document.getElementById("table-note").textContent =
       `${num.format(rows.length)} van ${num.format(counts.alle)} opleidingen.` +
       (expandable ? " Klik op › voor de uitsplitsing per herkomst." : "") +
-      (hasTrend ? " Klik op een code om het verloop te bekijken." : "");
+      (hasTrend ? " Klik op een opleiding om het verloop te bekijken." : "");
     table.lastRows = rows;
     table.lastCols = cols;
     table.lastByOrigin = byOrigin;
@@ -1084,24 +1076,26 @@ code.plain { background: none; padding: 0; }
 
   function renderTrustHelp() {
     const T = META.trust;
-    document.getElementById("trust-help").innerHTML =
-      `<dt>${badge("hoog")}</dt><dd>WAPE ≤ ${pct0.format(T.high)}, minstens ${T.minYearsHigh} geëvalueerde jaren én niet slechter dan de naïeve voorspelling.</dd>` +
-      `<dt>${badge("middel")}</dt><dd>WAPE ≤ ${pct0.format(T.medium)}. Ook een opleiding met een lage fout, maar te weinig jaren of niet beter dan naïef.</dd>` +
-      `<dt>${badge("laag")}</dt><dd>WAPE boven ${pct0.format(T.medium)}. Gebruik de prognose alleen met een ruime marge of eigen kennis van de opleiding.</dd>` +
-      `<dt>${badge("onbekend")}</dt><dd>Nog geen jaar met realisatie om de voorspelling tegen af te zetten.</dd>` +
-      `<dt>${badge("nf")}</dt><dd>Numerus-fixusopleiding: de capaciteit bepaalt de instroom, dus de modelfout zegt hier weinig.</dd>` +
-      `<dt>Marge</dt><dd>± prognose × WAPE: de gemiddelde afwijking die het model voor deze opleiding had. Geen statistisch interval.</dd>` +
-      // Bij een CWF-run: wijs naar het échte interval en het label (#332). Die
-      // gelden per opleiding × herkomst en zijn niet op te tellen per opleiding.
-      (IS_FINAL && DATA.performance.models.some(m => m.key === "Prognose_cwf")
-        ? `<dt>CWF-interval en -label</dt><dd>Het 95%-predictie-interval en het label Groen/Oranje/Rood van het CWF-model staan per opleiding × herkomst op de pagina <a href="../cwf/dashboard.html">CWF</a>. Intervallen per herkomst zijn niet op te tellen tot een interval per opleiding; daarom gebruikt dit overzicht de betrouwbaarheid en marge hierboven.</dd>`
-        : "");
+    document.getElementById("trust-help").innerHTML = CWF_RUN ?
+      `<dt>${badge("Groen")}</dt><dd>Bijna alle aanmeldingen zijn binnen en het model zat in eerdere jaren op dit moment steeds dichtbij.</dd>` +
+      `<dt>${badge("Oranje")}</dt><dd>Een bruikbare indicatie. Reken met de marge.</dd>` +
+      `<dt>${badge("Rood")}</dt><dd>Wees voorzichtig: het is nog vroeg, er zijn weinig eerdere jaren of het model zat er eerder ver naast.</dd>` +
+      `<dt>Per opleiding</dt><dd>Het model geeft een label per herkomst. Bij de hele opleiding staat het label van de herkomst met de meeste verwachte studenten. Klik op › om alle labels te zien.</dd>` +
+      `<dt>Marge</dt><dd>De marge van 95% geldt per opleiding en herkomst en staat ${IS_FINAL ? 'op de pagina <a href="../cwf/dashboard.html">Per opleiding</a>' : "bovenaan deze pagina"}. ` +
+      `Het getal achter ± is de gemiddelde afwijking in de geteste jaren; dat is iets anders.</dd>`
+      :
+      `<dt>${badge("hoog")}</dt><dd>Hooguit ${pct0.format(T.high)} ernaast, in minstens ${T.minYearsHigh} geteste jaren, en niet slechter dan evenveel als vorig jaar.</dd>` +
+      `<dt>${badge("middel")}</dt><dd>Hooguit ${pct0.format(T.medium)} ernaast. Ook een opleiding met een kleine fout, maar met te weinig jaren of niet beter dan evenveel als vorig jaar.</dd>` +
+      `<dt>${badge("laag")}</dt><dd>Meer dan ${pct0.format(T.medium)} ernaast. Gebruik de prognose alleen met een ruime marge of eigen kennis van de opleiding.</dd>` +
+      `<dt>${badge("onbekend")}</dt><dd>Er is nog geen jaar waarvan de werkelijke instroom bekend is.</dd>` +
+      `<dt>${badge("nf")}</dt><dd>Numerus-fixusopleiding: de capaciteit bepaalt de instroom, dus de fout van het model zegt hier weinig.</dd>` +
+      `<dt>Marge</dt><dd>De gemiddelde afwijking die het model voor deze opleiding had. Dat is geen statistische marge.</dd>`;
     document.getElementById("programme-title").textContent = (IS_FINAL ? "Prognose per opleiding" : "Prestatie per opleiding") +
       (isOrigin() ? ` · herkomst ${state.origin}` : "");
     document.getElementById("programme-lede").textContent = (IS_FINAL
       ? `De prognose voor ${META.year} per opleiding, met hoeveel vertrouwen die verdient. `
       : `Hoe goed voorspelde het model elke opleiding, en hoeveel vertrouwen verdient de prognose voor ${META.year}? `) +
-      "De betrouwbaarheid volgt uit de fout van het gekozen model over álle geëvalueerde jaren; de overige kolommen volgen het jaarfilter.";
+      (CWF_RUN ? "" : "De betrouwbaarheid volgt uit de fout van het gekozen model over alle geteste jaren; de overige kolommen volgen het jaarfilter.");
   }
 
   {
@@ -1256,7 +1250,7 @@ code.plain { background: none; padding: 0; }
       traces.push({ type: "scatter", mode: "lines", name: `${META.year} ${PAGE.trend.current}`, x: weeks, y: known, connectgaps: true,
         line: { color: t.text, width: 2.5 }, hovertemplate: `${META.year}: %{y:.0f}<extra></extra>` });
       if (later.some((v, i) => i > pwIdx && v != null)) {
-        traces.push({ type: "scatter", mode: "lines", name: `${META.year} na voorspelweek`, x: weeks, y: later, connectgaps: true,
+        traces.push({ type: "scatter", mode: "lines", name: `${META.year} na week ${META.week}`, x: weeks, y: later, connectgaps: true,
           line: { color: t.text, width: 1.25, dash: "dot" }, hovertemplate: `${META.year} (later): %{y:.0f}<extra></extra>` });
       }
     }
@@ -1293,7 +1287,7 @@ code.plain { background: none; padding: 0; }
       layout.shapes = [{ type: "line", xref: "x", yref: "paper", x0: pwIdx, x1: pwIdx, y0: 0, y1: 1,
         line: { color: t.muted, width: 1, dash: "dot" } }];
       layout.annotations = [{ xref: "x", yref: "paper", x: pwIdx, y: 1, yanchor: "bottom", xanchor: "left",
-        text: ` voorspelweek ${META.week}`, showarrow: false, font: { color: t.muted, size: 11 } }];
+        text: ` week ${META.week}`, showarrow: false, font: { color: t.muted, size: 12 } }];
     }
     Plotly.react(el, traces, layout, CONFIG);
     renderTrackrecord(p0);
@@ -1306,9 +1300,10 @@ code.plain { background: none; padding: 0; }
     const label = labelOfModel(m);
     const own = PERF.units.filter(u => u.p === p.code && u.m[m] != null).sort((a, b) => a.y - b.y);
     const row = (PERF.programmes.alle || []).find(r => r.p === p.code);
-    const tb = row ? badge(trustOf(row.p, row.e, m)) : badge("onbekend");
+    const curKey = Object.keys(PERF.current).find(k => k.split("|")[0] === p.code);
+    const tb = badge(row ? trustOf(row.p, row.e, m) : trustOf(p.code, curKey ? curKey.split("|")[1] : "", m));
     const scope = isOrigin() ? ` (herkomst ${esc(state.origin)})` : "";
-    if (!own.length) { box.innerHTML = `${tb} Geen geëvalueerde voorspellingen van ${esc(label)} voor deze opleiding${scope}.`; return; }
+    if (!own.length) { box.innerHTML = `${tb} Voor deze opleiding${scope} is de werkelijke instroom nog niet bekend.`; return; }
     box.innerHTML = tb + `<strong>${esc(label)}${scope}:</strong> ` + own.map(u => {
       const e = (u.m[m] - u.a) / u.a;
       return `<span>${u.y}${own.filter(o => o.y === u.y).length > 1 ? " " + esc(u.e) : ""}: voorspeld ${num.format(u.m[m])}, werkelijk ${num.format(u.a)} (${fmtSigned(e)})</span>`;
@@ -1326,9 +1321,9 @@ code.plain { background: none; padding: 0; }
         <div class="value">${num.format(counts[l] || 0)}</div>
         <div class="sub">${total ? pct0.format((counts[l] || 0) / total) : "–"} van de prognoses</div></div>`);
     if (cov.all) {
-      tiles.push(`<div class="tile"><div class="label">Werkelijk binnen interval</div>
+      tiles.push(`<div class="tile"><div class="label">Werkelijk binnen de marge</div>
         <div class="value">${fmtPct(cov.all.share)}</div>
-        <div class="sub">van ${num.format(cov.all.n)} combinaties met bekende realisatie</div></div>`);
+        <div class="sub">van ${num.format(cov.all.n)} prognoses waarvan de werkelijke instroom bekend is</div></div>`);
     }
     document.getElementById("cwf-tiles").innerHTML = tiles.join("");
     const q = document.getElementById("cwf-search").value.trim().toLowerCase();
@@ -1336,8 +1331,8 @@ code.plain { background: none; padding: 0; }
     const order = { Rood: 0, Oranje: 1, Groen: 2 };
     rows.sort((a, b) => (order[a.label] - order[b.label]) || ((b.pred || 0) - (a.pred || 0)));
     const head = "<thead><tr><th>Opleiding</th><th>Examentype</th><th>Herkomst</th>" +
-      "<th>Prognose</th><th>Interval</th><th>Betrouwbaarheid</th>" +
-      "<th>Vulgraad</th>" + (rows.some(r => r.a != null) ? "<th>Werkelijk</th>" : "") +
+      "<th>Prognose</th><th>Marge</th><th>Label</th>" +
+      "<th>Aanmeldingen binnen</th>" + (rows.some(r => r.a != null) ? "<th>Werkelijk</th>" : "") +
       "</tr></thead>";
     const showActual = rows.some(r => r.a != null);
     const body = rows.map(r => "<tr>" +
@@ -1350,11 +1345,11 @@ code.plain { background: none; padding: 0; }
       "</tr>").join("");
     document.getElementById("table-cwf").innerHTML = head + "<tbody>" + body + "</tbody>";
     const byLabel = cov.byLabel || {};
-    const parts = Object.keys(byLabel).map(l => `${l} ${fmtPct(byLabel[l].share)} (n=${num.format(byLabel[l].n)})`);
+    const parts = Object.keys(byLabel).map(l => `${l} ${fmtPct(byLabel[l].share)} van ${num.format(byLabel[l].n)}`);
     document.getElementById("cwf-note").textContent =
-      `${num.format(rows.length)} van ${num.format(CWF.rows.length)} combinaties. ` +
-      (parts.length ? `Dekking van het interval per label: ${parts.join(", ")}. ` : "") +
-      "Intervallen per herkomst zijn niet op te tellen tot een interval per opleiding.";
+      `${num.format(rows.length)} van ${num.format(CWF.rows.length)} prognoses. ` +
+      (parts.length ? `Werkelijk binnen de marge per label: ${parts.join(", ")}. ` : "") +
+      "Marges per herkomst kun je niet optellen tot een marge per opleiding.";
   }
   if (CWF) document.getElementById("cwf-search").addEventListener("input", renderCwf);
 
@@ -1365,9 +1360,6 @@ code.plain { background: none; padding: 0; }
   setView(startOrigin);
   if (startOrigin !== ALL) writeHash();
   renderAll();
-  const mq = window.matchMedia("(prefers-color-scheme: dark)");
-  if (mq.addEventListener) mq.addEventListener("change", renderAll);
-  new MutationObserver(renderAll).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 })();
 </script>
 </body>

@@ -239,26 +239,27 @@ def render_login_page(*, error: str | None = None, username: str = "", next_url:
 <title>Inloggen · Studentprognose</title>
 <link rel="icon" href="/gui-assets/favicon.svg">
 <style>
-  body {{ margin:0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-         background:#f6f6f6; color:{theme.DARK}; }}
-  header {{ background:{theme.PRIMARY}; border-bottom:3px solid {theme.ACCENT};
-           padding:12px 20px; display:flex; align-items:center; gap:10px; color:#fff; }}
+  @font-face {{ font-family:'Plus Jakarta Sans'; font-weight:400 700; font-display:swap;
+               src:url('/gui-assets/fonts/plus-jakarta-sans.woff2') format('woff2'); }}
+  body {{ margin:0; font-family:{theme.FONT_STACK}; background:{theme.PAGE}; color:{theme.INK}; }}
+  header {{ background:#fff; border-bottom:1px solid {theme.LINE};
+           padding:12px 20px; display:flex; align-items:center; gap:10px; }}
   header img {{ width:32px; height:32px; }}
-  main {{ max-width:380px; margin:64px auto; background:#fff; border-radius:14px;
-         padding:28px 28px 24px; box-shadow:0 2px 12px rgba(0,0,0,.08); }}
+  main {{ max-width:380px; margin:64px auto; background:#fff; border-radius:18px;
+         padding:28px 28px 24px; border:1px solid {theme.LINE}; }}
   h1 {{ font-size:1.25rem; margin:0 0 4px; }}
-  p.sub {{ margin:0 0 20px; color:#666; font-size:.9rem; }}
+  p.sub {{ margin:0 0 20px; color:{theme.MUTED}; font-size:.9rem; }}
   label {{ display:block; font-size:.85rem; font-weight:600; margin:14px 0 4px; }}
   input {{ width:100%; box-sizing:border-box; padding:10px 12px; font-size:1rem;
-          border:1px solid #ccc; border-radius:8px; }}
+          border:1px solid {theme.SUBTLE}; border-radius:12px; font-family:inherit; }}
   input:focus {{ outline:2px solid {theme.ACCENT}; border-color:{theme.ACCENT}; }}
   button {{ margin-top:22px; width:100%; padding:11px; font-size:1rem; font-weight:600;
-           color:#fff; background:{theme.ACCENT}; border:0; border-radius:8px; cursor:pointer; }}
-  .err {{ background:#fdecea; color:#8a1c12; padding:10px 12px; border-radius:8px;
+           color:#fff; background:{theme.ACCENT}; border:0; border-radius:999px; font-family:inherit; cursor:pointer; }}
+  .err {{ background:{theme.TINT_ORANGE}; color:{theme.INK}; padding:10px 12px; border-radius:8px;
          font-size:.9rem; margin:0 0 8px; }}
 </style></head>
 <body>
-<header><img src="/gui-assets/npuls-logo-white.svg" alt=""><strong>Studentprognose</strong></header>
+<header><img src="/gui-assets/logo.svg" alt=""><strong>Studentprognose</strong></header>
 <main>
   <h1>Inloggen</h1>
   <p class="sub">Log in met de gegevens die je van de organisatie hebt gekregen.</p>

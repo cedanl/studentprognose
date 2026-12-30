@@ -10,24 +10,7 @@ import json
 import os
 
 from gui import hosting
-from studentprognose.config import cwf_params_errors, load_defaults
-from studentprognose.models import (
-    CLASSIFIER_REGISTRY,
-    FORECASTER_REGISTRY,
-    REGRESSOR_REGISTRY,
-)
-
-#: Keuzelijsten voor de modelkeuzes. Afgeleid uit de model-registries in de
-#: package (single source of truth): voeg je daar een model toe, dan verschijnt
-#: het automatisch in de GUI-dropdowns — geen tweede lijst om te onderhouden.
-TIMESERIES_CHOICES = list(FORECASTER_REGISTRY)
-REGRESSOR_CHOICES = list(REGRESSOR_REGISTRY)
-CLASSIFIER_CHOICES = list(CLASSIFIER_REGISTRY)
-
-#: De ensemble-gewichtgroepen uit de gebundelde default-configuratie (single
-#: source of truth). Dient als fallback zodat de editor de verwachte groepen
-#: toont wanneer een config ze nog niet bevat.
-ENSEMBLE_GROUPS = list(load_defaults().get("ensemble_weights", {}))
+from studentprognose.config import cwf_params_errors
 
 #: Tolerantie waarbinnen een gewichtsgroep als "telt op tot 1.0" geldt.
 _WEIGHT_TOLERANCE = 1e-6

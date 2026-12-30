@@ -32,13 +32,12 @@ class RunEntry:
 
     @property
     def label(self) -> str:
+        """Datum en tijd waarop het project is gemaakt."""
         dag = self.timestamp.day
         maand = _NL_MAANDEN[self.timestamp.month - 1]
         jaar = self.timestamp.year
         tijd = self.timestamp.strftime("%H:%M")
-        n = self.n_files
-        s = "en" if n != 1 else ""
-        return f"{dag} {maand} {jaar}, {tijd} — {n} bestand{s}"
+        return f"{dag} {maand} {jaar}, {tijd}"
 
 
 def find_historical_runs(
@@ -83,6 +82,11 @@ def find_historical_runs(
 
     entries.sort(key=lambda e: e.timestamp, reverse=True)
     return entries
+
+
+def created_at(project_dir: str) -> datetime | None:
+    """Wanneer een project is gemaakt, afgeleid uit de mapnaam."""
+    return _parse_stamp(os.path.basename(project_dir))
 
 
 def _parse_stamp(name: str) -> datetime | None:

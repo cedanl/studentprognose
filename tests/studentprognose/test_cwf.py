@@ -422,6 +422,13 @@ class TestCWFStrategyContract:
         assert (result[CWF_PREDICTION_COL] % 1 == 0).all()
         assert result[CWF_RELIABILITY_COL].isin(RELIABILITY_LABELS).all()
 
+    def test_weight_shows_how_much_applicants_count(self):
+        """``cwf_gewicht`` loopt van 0 (eerdere instroom) tot 1 (aanmeldingen van nu)."""
+        early = _strategy().predict_nr_of_students(2025, 8, 0)["cwf_gewicht"]
+        late = _strategy().predict_nr_of_students(2025, 12, 0)["cwf_gewicht"]
+        assert early.between(0, 1).all() and late.between(0, 1).all()
+        assert late.mean() > early.mean()
+
     def test_predictions_are_close_on_stable_data(self):
         cum, counts = _synthetic()
         result = _strategy(cum=cum, counts=counts).predict_nr_of_students(2025, 12, 0)

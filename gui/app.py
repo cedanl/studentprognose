@@ -17,11 +17,12 @@ import logging
 import os
 import sys
 
-from fastapi import File, HTTPException, Query, UploadFile
+from fastapi import File, HTTPException, Query, Request, Response, UploadFile
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.responses import FileResponse
-from nicegui import app, ui
+from nicegui import Client, app, ui
 
-from gui import hosting
+from gui import demo, hosting
 
 #: Poort waarop de GUI lokaal draait. Vast, zodat de gedocumenteerde URL klopt.
 PORT = hosting.DEFAULT_PORT
@@ -113,7 +114,34 @@ async def _serve_dashboard(rel_path: str) -> FileResponse:
     path = results_io.resolve_dashboard(output_dir, rel_path)
     if path is None:
         raise HTTPException(status_code=404, detail="Dashboard niet gevonden.")
-    return FileResponse(path, media_type="text/html")
+    # Elke run schrijft naar dezelfde bestandsnaam. Zonder deze kop toont de browser na
+    # een nieuwe run soms nog het vorige dashboard.
+    return FileResponse(path, media_type="text/html", headers={"Cache-Control": "no-store"})
+
+
+@app.exception_handler(404)
+async def _not_found(request: Request, exc: Exception) -> Response:
+    """Nederlandse pagina voor een onbekend adres, met een weg terug.
+
+    Bestanden en API-routes houden hun gewone foutantwoord.
+    """
+    if request.scope.get("endpoint") is not None and not request.scope.get("nicegui_page_path"):
+        return await http_exception_handler(request, exc)
+    with Client(ui.page(""), request=request) as client:
+        from gui.components import style
+        from gui.components.states import empty_state
+
+        style.apply()
+        ui.page_title("Pagina niet gevonden · Studentprognose")
+        with ui.column().classes("w-full min-h-screen items-center justify-center p-6"):
+            empty_state(
+                icon="search",
+                title="Deze pagina bestaat niet",
+                message="Misschien is de link verouderd of zit er een typefout in het adres.",
+                action_label="Naar de startpagina",
+                on_action=lambda: ui.navigate.to("/"),
+            )
+    return client.build_response(request, 404)
 
 
 def _register_pages() -> None:
@@ -126,9 +154,11 @@ def _register_pages() -> None:
     from gui.pages import (
         benchmark,
         config_page,
+        game,
         home,
         methodology,
         output,
+        programme_sheet,
         run,
         wizard,
     )
@@ -140,6 +170,8 @@ def _register_pages() -> None:
     output.create()
     benchmark.create()
     methodology.create()
+    game.create()
+    programme_sheet.create()
 
 
 def _cleanup_once(config: hosting.HostingConfig) -> None:
@@ -190,6 +222,13 @@ def _setup_hosting(config: hosting.HostingConfig) -> dict:
     async def _start_cleanup() -> None:
         # Referentie bewaren: een losse taak kan anders worden opgeruimd.
         _BACKGROUND_TASKS.add(asyncio.create_task(_cleanup_loop(config)))
+        _BACKGROUND_TASKS.add(asyncio.create_task(demo.prepare()))
+
+    @app.on_shutdown
+    async def _stop_background() -> None:
+        for task in _BACKGROUND_TASKS:
+            task.cancel()
+        await asyncio.gather(*_BACKGROUND_TASKS, return_exceptions=True)
 
     return {
         "storage_secret": config.storage_secret,
@@ -226,6 +265,7 @@ def main() -> None:
     _register_pages()
     ui.run(
         title="Studentprognose",
+        language="nl",
         host=config.host,
         port=config.port,
         reload=False,

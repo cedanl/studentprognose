@@ -17,7 +17,7 @@ class NavItem:
 
     Attributes:
         route: URL-pad (bijv. ``/config``).
-        label: Weergavenaam in de zijbalk en stepper.
+        label: Weergavenaam in de zijbalk.
         icon: Material-icoonnaam.
         step: Volgnummer in de wizard-flow (1-based), of ``None`` voor losse
             tools die buiten de lineaire flow vallen (zoals benchmark).
@@ -39,7 +39,9 @@ WIZARD_FLOW: list[NavItem] = [
 
 #: Losse tools buiten de lineaire flow.
 TOOLS: list[NavItem] = [
-    NavItem("/benchmark", "Benchmark & tune", "science"),
+    NavItem("/benchmark", "Benchmark", "leaderboard"),
+    NavItem("/spel", "Versla het model", "sports_esports"),
+    NavItem("/methodologie", "Zo werkt het", "schema"),
 ]
 
 #: Startpagina (geen stap, altijd bereikbaar).
@@ -68,34 +70,9 @@ def all_items() -> list[NavItem]:
     return [HOME, *WIZARD_FLOW, *TOOLS]
 
 
-# Routes die buiten de lineaire wizard-flow terugwijzen naar een vaste pagina.
-_PREV_OVERRIDE: dict[str, str] = {
-    "/benchmark": "/output",
-}
-
-
-def previous_route(active: str) -> str | None:
-    """Return de vorige route voor de gegeven actieve pagina, of None als er geen is."""
-    if active in _PREV_OVERRIDE:
-        return _PREV_OVERRIDE[active]
-    all_routes = [HOME, *WIZARD_FLOW]
-    for i, item in enumerate(all_routes):
-        if item.route == active and i > 0:
-            return all_routes[i - 1].route
-    return None
-
-
 def next_route(active: str) -> str | None:
     """Return de volgende route in de wizard-flow, of None als er geen is."""
     for i, item in enumerate(WIZARD_FLOW):
         if item.route == active and i < len(WIZARD_FLOW) - 1:
             return WIZARD_FLOW[i + 1].route
-    return None
-
-
-def next_label(active: str) -> str | None:
-    """Return het label van de volgende stap, of None."""
-    for i, item in enumerate(WIZARD_FLOW):
-        if item.route == active and i < len(WIZARD_FLOW) - 1:
-            return WIZARD_FLOW[i + 1].label
     return None

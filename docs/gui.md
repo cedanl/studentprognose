@@ -4,9 +4,13 @@ Naast de opdrachtregel (CLI) heeft studentprognose een optionele **grafische
 interface**: een webapp waarmee je een project opzet, de configuratie
 instelt en voorspellingen draait zonder de terminal te hoeven gebruiken.
 
-De GUI is een *schil* rond de CLI. Ze bevat geen eigen modellogica: elke actie
-bouwt hetzelfde `studentprognose`-commando dat je ook zelf zou typen en voert dat
-uit. Alles wat in de GUI kan, kan dus ook op de opdrachtregel — en omgekeerd.
+De GUI is een *schil* rond de CLI. Ze bevat geen eigen modellogica: elke voorspelling
+draait hetzelfde `studentprognose`-commando dat je ook zelf zou typen.
+
+De GUI werkt alleen met het [CWF-model](methodologie/cwf.md), het aanbevolen model.
+De oudere modellen (cumulatief, individueel en beide) en `tune` zitten niet meer in
+de GUI. Je gebruikt ze [op de opdrachtregel](aan-de-slag.md). Heb je al uitvoer van
+zo'n model, dan blijft die gewoon in je projectmap staan, maar de GUI toont hem niet.
 
 Je draait de interface lokaal op je eigen computer, of je gebruikt een
 [gehoste versie](#gehoste-versie-webapp) in de browser.
@@ -18,11 +22,11 @@ Je draait de interface lokaal op je eigen computer, of je gebruikt een
     <span class="app-preview__dot app-preview__dot--green"></span>
     <span class="app-preview__bar">localhost:8080</span>
   </div>
-  <video autoplay muted loop playsinline controls preload="metadata" poster="assets/studentprognose-walkthrough.gif" aria-label="Walkthrough van de grafische interface: van startpagina naar project, configuratie, uitvoeren en resultaten">
-    <source src="assets/studentprognose-walkthrough.mp4" type="video/mp4">
-    <img src="assets/studentprognose-walkthrough.gif" alt="Walkthrough van de grafische interface">
+  <video autoplay muted loop playsinline controls preload="metadata" poster="../assets/studentprognose-walkthrough.jpg" aria-label="Walkthrough van de grafische interface: de demo openen, door het seizoen schuiven, een opleiding bekijken en een ronde Versla het model">
+    <source src="../assets/studentprognose-walkthrough.webm" type="video/webm">
+    <img src="../assets/studentprognose-walkthrough.gif" alt="Walkthrough van de grafische interface">
   </video>
-  <figcaption>Van startpagina tot prognose — de vier stappen in de grafische interface.</figcaption>
+  <figcaption>De demo openen, door het seizoen schuiven, een opleiding bekijken en raden tegen het model.</figcaption>
 </figure>
 
 ## Installeren en starten
@@ -44,266 +48,191 @@ Open daarna [http://localhost:8080](http://localhost:8080) in je browser.
 
 ## Direct proberen (demo)
 
-De startpagina opent met het beeldmerk van Studentprognose — een diploma-baret
-boven een stijgende pijl — en een korte waardepropositie met de belangrijkste
-toepassingen van instroom-prognoses.
+Op de startpagina staat een grafiek met verzonnen cijfers. Die laat zien hoe de marge
+smaller wordt van oktober tot september. Beweeg of sleep over de grafiek, of gebruik de
+pijltjestoetsen.
 
-Op de startpagina staat een knop **"Probeer direct met demodata"**. Die zet
-automatisch een tijdelijk project op, downloadt de demodataset en draait het
-CWF-model (collegejaar 2024, week 6), inclusief de interactieve dashboards — allemaal met live voortgang. Voor de snelheid beperkt de demo zich tot
-een subset (Master, Niet-EER). Na afloop open je met één klik het
-resultatenoverzicht, met per opleiding de prognose, het interval en het
-betrouwbaarheidslabel. Week 6 is vroeg in de aanmeldcyclus, dus verwacht vooral
-Oranje en Rood. Ideaal om de tool te verkennen zonder eigen data.
+Met **Probeer direct met demodata** open je een project met voorbeelddata. Het
+CWF-model voorspelt daarin collegejaar 2024, voor de even weken van week 2 tot en met 22.
 
-Bovenaan de resultaten van de demo staan drie vervolgstappen: week 6 vergelijken
-met week 20 (beide weken staan dan klaar op *Uitvoeren*), het filter aanpassen, of
-een project opzetten met je eigen data.
+- **Gehost** rekent de server de demo één keer uit bij het opstarten. Iedere deelnemer
+  krijgt daar een eigen kopie van, dus de demo opent meteen.
+- **Lokaal** duurt de demo ongeveer een minuut. Je ziet de voortgang en komt daarna
+  vanzelf op *Resultaten*. Je mag intussen rondkijken: de voorspelling loopt door.
 
-Tijdens het downloaden zie je hoeveel procent binnen is. Lukt de download niet
-(bijvoorbeeld door een trage of wegvallende verbinding), dan stopt hij na hooguit
-vijf minuten met een duidelijke melding en een knop terug naar de startpagina.
-Daar kun je het opnieuw proberen of meteen een project opzetten met je eigen
-bestanden.
+Voor de snelheid gebruikt de demo een deel van de opleidingen (Master, Niet-EER). De
+demodata ligt vast op één versie en wordt na het downloaden gecontroleerd. Zo ziet
+iedereen dezelfde cijfers. Lukt de download niet, dan krijg je een melding en een knop
+terug naar de startpagina.
+
+De demodata is verzonnen. Trek er geen conclusies uit over echte opleidingen of over
+hoe goed het model bij jouw instelling werkt.
 
 ## Zo werkt de interface
 
-De interface leidt je langs vier stappen, in volgorde:
+De zijbalk toont vier stappen in volgorde, met een vinkje bij wat klaar is.
 
-1. **Project** — kies of maak een projectmap met de juiste structuur. Je kunt
-   hier optioneel de demodataset downloaden om het model direct te proberen.
-   Elke uploadzone toont een **"Bron"**-strip die aangeeft waar je het bestand
-   vandaan haalt: telbestanden komen van **Studielink** (op te vragen bij je
-   Studielink-aansluitpunt of -beheerder, met een link naar de
-   leveringsspecificatie), en het oktober-bestand komt uit je **eigen
-   instelling** (het studentinformatiesysteem of datawarehouse). Onderaan de uploadzone
-   staat daarnaast een klikbare link **"Verwacht formaat"**: klik die uit om een
-   tabel te zien met verwachte kolomnamen, beschrijvingen en voorbeeldwaarden.
-2. **Configuratie** — kies je instelling en stel de modelparameters in. Op het
-   tabblad **Geavanceerd** bepaal je onder *Filteren* op welke opleidingen,
-   herkomst en examentypes je draait. Wijzigingen worden kort na het typen
-   automatisch bewaard; met **"Volgende"** sla je expliciet op en ga je door naar
-   de volgende stap.
-3. **Uitvoeren** — start de voorspelling en volg de voortgang live.
-4. **Resultaten** — bekijk een overzicht van de voorspellingen.
+| Stap | Wat doe je er? |
+|------|----------------|
+| **1. Project** | Een project maken en je bestanden uploaden |
+| **2. Configuratie** | Je instelling kiezen |
+| **3. Uitvoeren** | Jaar en week kiezen en de voorspelling starten |
+| **4. Resultaten** | De prognose bekijken, vergelijken en delen |
+
+Daaronder staan [Benchmark](#benchmark), [Versla het model](#versla-het-model) en *Zo
+werkt het*, een korte uitleg van het model. Er is één project tegelijk open. Met
+**Project sluiten** rechtsboven ga je naar een ander project; je bestanden blijven staan.
+
+### Stap 1: Project
+
+Het CWF-model heeft twee soorten bestanden nodig:
+
+- **telbestanden**: de aanmeldingen per week, van Studielink. Vraag ze op bij het
+  Studielink-aansluitpunt van je instelling;
+- **het oktober-bestand**: hoeveel studenten er uiteindelijk begonnen, uit je eigen
+  studentinformatiesysteem of datawarehouse.
+
+Bij elk uploadvak staat waar je het bestand vandaan haalt en hoe het eruit moet zien. Na
+het uploaden zie je per jaar welke weken er zijn en welke jaren compleet zijn. Week 39
+is er niet altijd bij: dan wisselt het collegejaar.
+
+### Stap 2: Configuratie
+
+Meestal hoef je alleen op het tabblad **Basis** je instelling te kiezen. Wijzigingen
+worden vanzelf bewaard.
 
 !!! warning "Kies je instelling"
-    Telbestanden van Studielink bevatten vaak meerdere instellingen. Kies op het
-    tabblad **Basis** onder *Jouw instelling* je eigen universiteit of hogeschool.
-    Je kiest er precies één, op naam (bijv. *Universiteit van Amsterdam*); je kunt
-    in de lijst typen om te zoeken. In de configuratie wordt de bijbehorende
-    Brincode opgeslagen (`institution_filter: ["21PK"]`). De namen komen uit de
-    openbare DUO-lijst *Instellingen hbo en wo*; staat een code daar niet in, dan
-    zie je de code zelf. Heb je nog geen telbestanden geüpload, dan kies je uit
-    alle instellingen in die DUO-lijst. Wil je meerdere instellingen samen
-    voorspellen, gebruik dan de CLI (`--institution`) of het JSON-tabblad.
-    Laat je dit leeg, dan telt de prognose **alle** instellingen in je
-    telbestanden bij elkaar op. De **Uitvoeren**-pagina toont bovenaan altijd
-    voor welke instelling je voorspelt, met een waarschuwing als er geen is
-    gekozen.
+    Telbestanden bevatten vaak meerdere instellingen. Kies je er geen, dan telt de
+    prognose **alle** instellingen bij elkaar op. *Uitvoeren* toont daarom altijd voor
+    welke instelling je voorspelt. De namen komen uit de openbare DUO-lijst
+    *Instellingen hbo en wo*. Wil je meerdere instellingen samen voorspellen, gebruik
+    dan de CLI (`--institution`) of het tabblad **JSON**.
 
-In stap 1 kies je ook de **modus**. *CWF* staat bovenaan als aanbevolen
-hoofdkeuze en is de standaard. *Cumulatief*, *Individueel* en *Beide* staan
-daaronder gedempt als **legacy-modi**: je kunt ze nog kiezen (bijvoorbeeld om met
-eerdere prognoses te vergelijken), maar voor een nieuwe prognose is CWF het
-uitgangspunt. De modus bepaalt welke bestanden je moet uploaden. Voor *CWF* zijn dat de
-telbestanden en het oktober-bestand; individuele aanmelddata is niet nodig. Op de
-**Uitvoeren**-pagina zie je deze keuze terug in het veld *Dataset*
-(*CWF* = `-d cwf`). Dat veld kun je daar niet wijzigen: de modus kies je op één
-plek, in de wizard, zodat hij altijd past bij de bestanden die je hebt
-geüpload. Met **Wijzigen** ga je terug naar de modus-keuze. Kies je niets, dan
-staat de modus op *CWF*. De **Resultaten**-pagina toont elke opleiding als **naam (code)**, bijv. `B Psychologie (56604)` — zie [Opleidingsnamen](je-data-voorbereiden.md#opleidingsnamen) voor waar de naam vandaan komt. Bij een CWF-run toont de **Resultaten**-pagina per opleiding
-ook het predictie-interval en het betrouwbaarheidslabel (Groen/Oranje/Rood). Zie
-[Resultaten bekijken](#resultaten-bekijken) voor wat je op die pagina kunt doen.
+Op het tabblad **Geavanceerd** staan onderdelen die je zelden nodig hebt:
 
-Nieuwe gebruikers volgen deze stappen van boven naar beneden; de stap-indicator
-bovenaan toont waar je bent. Terugkerende gebruikers springen via de zijbalk
-direct naar de gewenste pagina. Stappen die een project vereisen zijn
-uitgeschakeld tot je er een hebt gekozen, zodat je nooit vastloopt.
+| Onderdeel | Waarvoor? |
+|-----------|-----------|
+| **CWF-model** | De belangrijkste [parameters](configuratie-referentie.md#cwf_params) van het model, zoals de zekerheid van de marge en de grenzen van de labels. De standaardwaarden zijn een goed begin. |
+| **Filteren** | Alleen een deel van je opleidingen voorspellen |
+| **Numerus fixus** | Opleidingen met een maximum aantal plaatsen |
+| **Jaren uitsluiten** | Het model niet laten leren van een afwijkend jaar, zoals de coronajaren |
+| **Controle van je telbestanden** | Scheidingsteken, kolommen en herkomstcodes, als jouw bestanden afwijken van Studielink |
+| **Verwerking** | Dubbele of verwijderde rijen, en hoeveel rekenkracht een run gebruikt |
 
-De zijbalk laat bovendien zien hoe ver je bent: **afgeronde** stappen staan zwart
-met een vinkje; stappen die je **nog moet doen** en losse hulpmiddelen (zoals
-*Benchmark & tune*) staan grijs, maar blijven klikbaar. Alleen *Start* en reeds
-afgeronde stappen zijn dus zwart. Een stap geldt als afgerond zodra hij zijn
-resultaat heeft opgeleverd — *Project* na het aanmaken, *Configuratie* nadat je
-hebt opgeslagen, en *Uitvoeren* en *Resultaten* zodra er een voorspelling is
-gedraaid.
+Opleidingen zoek je op naam of isatcode. Waar de namen vandaan komen lees je bij
+[Opleidingsnamen](je-data-voorbereiden.md#opleidingsnamen).
 
-Er kan maar één project tegelijk actief zijn. Zodra je een projectmap hebt
-opgezet, staan de start-knoppen (**"Project opzetten"** en **"Probeer direct met
-demodata"**) uitgeschakeld — een klik legt uit dat er al een project loopt. Om
-dezelfde reden ligt in stap 1 (**"Project"**) de projectmap vast nadat je die hebt
-aangemaakt: de mapkiezer verdwijnt, maar je kunt er nog wél je modus kiezen en
-databestanden uploaden of vervangen. Een andere projectmap kiezen of opnieuw
-beginnen doe je via de knop **"Reset"** rechtsboven (of de reset-knop in dat
-uitlegvenster).
+Het tabblad **JSON** toont het hele configuratiebestand, ook de onderdelen die niet op de
+andere tabbladen staan. Een fout in de JSON zie je meteen; de GUI bewaart alleen een
+geldige configuratie. Werk niet tegelijk in twee tabbladen: wat je het laatst opslaat, geldt.
 
-Op de **Uitvoeren**-pagina toont een **Dataverdeling**-kaart hoe je jaren
-verdeeld worden over traindata, backtest en prognose. Het traindata-bereik is
-geen vaste waarde maar wordt automatisch afgeleid uit je eigen data: het is de
-**overlap tussen de jaren in je telbestanden en die in het oktober-bestand** —
-de jaren waarvoor zowel aanmeld- als realisatiecijfers bestaan. De ondergrens
-`min_training_year` uit de configuratie geldt daarbij als vloer. Een bijschrift
-onder de kaart benoemt het gedetecteerde bereik expliciet (bijv. *"Traindata-bereik
-2020–2025, afgeleid uit de overlap …"*). Zolang je nog geen telbestanden én
-oktober-bestand hebt geüpload, valt de kaart terug op een generiek bereik en
-meldt het bijschrift dat expliciet. De backtest-jaren (via *Jaren overslaan*)
-worden uit de staart van dit bereik gehaald, zodat er altijd realisatiedata is om
-tegen af te zetten; de training reikt nooit voorbij het laatste overlap-jaar.
+### Stap 3: Uitvoeren
 
-Ditzelfde overlap-bereik bepaalt welke jaren je kunt **uitsluiten** van de
-training. In de configuratie (tab **Geavanceerd** → *Uitsluitingsregels*) biedt
-de keuzelijst *Jaar toevoegen* uitsluitend de jaren aan die daadwerkelijk in de
-trainingsdata zitten — de overlap tussen tel- en oktober-jaren, begrensd door
-`min_training_year`. Zo kun je geen jaar buiten je data kiezen (een jaar zonder
-tel- óf oktober-data zit sowieso niet in de training, dus uitsluiten heeft daar
-geen effect). Ook de snelknop *COVID-jaren uitsluiten* verschijnt alleen als je
-data 2020 of 2021 dekt. Zolang je nog geen tel- én oktober-bestand hebt
-geüpload, is er geen bereik bekend en meldt de sectie dat je die bestanden eerst
-moet uploaden.
+Kies het **collegejaar** en de **week van de aanmeldingen**. Laat je de week leeg, dan
+gebruikt de GUI de huidige week. Je kunt meer weken invullen (`6 14 22`) of een reeks
+(`1:20`). Dan kun je op *Resultaten* het seizoen afspelen.
 
-De **Uitvoeren**-pagina voorkomt combinaties die de pipeline niet kan draaien,
-zodat je niet pas na een mislukte run ontdekt dat iets niet kan:
+**Van welke jaren leert het model?** laat zien welke jaren meedoen. Dat zijn de jaren
+waarvoor je zowel telbestanden als oktobercijfers hebt, vanaf het ingestelde eerste jaar
+en zonder de uitgesloten jaren. Een later jaar dan het voorspelde jaar telt nooit mee.
 
-- Bij dataset **CWF** staat *Jaren overslaan* vast op 0: het CWF-model kent
-  geen backtest.
-- Het **cohort** staat vast op *Eerstejaars*; er is geen keuzelijst. Voor
-  hogerejaars of volume gebruik je de CLI (`-sy h` / `-sy v`).
+Tijdens de run volg je de voortgang per week. Je mag naar een andere pagina gaan: de run
+loopt door en onderin elke pagina zie je hoe ver hij is. De technische log staat ingeklapt
+en opent vanzelf als er iets misgaat. Mislukt een run of stop je hem, dan blijven je
+vorige resultaten staan.
 
-Er is geen vinkje voor de validatieprompt: de GUI draait altijd met `--yes`,
-omdat ze geen vragen kan beantwoorden terwijl de pipeline loopt. Gevonden
-datakwaliteitsproblemen staan in het logboek van de run (zie
-[Validatie](validatie.md)). Problemen die vanaf de opdrachtregel de run zouden
-stoppen of om bevestiging zouden vragen, toont de GUI na afloop ook in een
-oranje waarschuwingsbanner, zodat een geslaagde run nooit stil over slechte data
-heen stapt. Het vinkje *Waarschuwingen onderdrukken* verbergt die banner niet. Een run die mislukt of die je met **Stop** afbreekt,
-laat de resultaten van je vorige geslaagde run intact. Een gestopte run heet
-daarom ook *Gestopt* en niet *Mislukt*.
+De GUI kan tijdens een run geen vragen beantwoorden en draait daarom met `--yes`. Vindt
+de [controle](validatie.md) een probleem waarvoor de opdrachtregel zou stoppen, dan gaat
+de run door en staat dat na afloop in een duidelijke waarschuwing. Neem die serieus.
 
-Elke run via de GUI maakt ook de interactieve dashboards (de GUI geeft altijd
-`--dashboard` mee; op de opdrachtregel blijft dat een keuze). Op de
-**Resultaten**-pagina openen knoppen ze in een nieuw tabblad: de pagina van het
-model en het eindoverzicht (zie
-[Output begrijpen](output-begrijpen.md#interactief-dashboard)). Omdat elke run
-ze opnieuw maakt, horen ze altijd bij je laatste voorspelling.
-
-Die uitsluiting is ook zichtbaar op het moment dat je de voorspelling start:
-bovenaan de **Uitvoeren**-pagina staat een uitklapbare sectie **"Uitgesloten
-jaren"** met de actieve jaren (of expliciet "geen") en een link terug naar de
-configuratie om ze te wijzigen. In de **Dataverdeling**-kaart eronder krijgen
-uitgesloten jaren die binnen het traindata-bereik vallen bovendien een
-gearceerde markering op de tijdlijn, zodat je vóór het starten van een run in
-één oogopslag ziet welke jaren buiten de training vallen.
-
-In dezelfde tab **Geavanceerd** kun je op twee plekken een opleiding kiezen via
-een **zoekbare keuzelijst op Isatcode**. Bij *Filteren → Opleidingen* en bij
-*Numerus fixus → Programmasleutel* toont de lijst de opleidingen die in je
-geüploade data voorkomen — al vóór de eerste run, gelezen uit het
-oktober-bestand en de telbestanden (aangevuld met de bewerkte bestanden zodra
-die er zijn). Typ een **Isatcode** of een **opleidingsnaam** om te zoeken. Waar
-de naam bekend is staat die achter de code — bijv. `56604 — B Psychologie`. De
-naam komt eerst uit je eigen bestanden (oktober-bestand, telbestanden); heeft een
-code daar geen naam, dan staat er de officiële DUO-naam
-([Opleidingsnamen](je-data-voorbereiden.md#opleidingsnamen)). De opgeslagen waarde is altijd de
-**Isatcode**,
-zodat de sleutel op het cumulatieve spoor aangrijpt. Staat een opleiding niet in
-de lijst, dan kun je de Isatcode ook handmatig typen en toevoegen. De
-filter-keuzelijst laat meerdere opleidingen tegelijk toe; de
-numerus-fixus-keuzelijst kiest er één per rij.
-
-De tab **Geavanceerd** bevat verder kaarten voor secties die eerder alleen via
-het JSON-tabblad te bewerken waren:
-
-- **Modelkeuze** bevat naast de drie modelkeuzes ook het **vroegste
-  trainingsjaar** (`min_training_year`) — de ondergrens voor het
-  traindata-bereik dat de Uitvoeren-pagina hierboven beschrijft.
-- **CWF-model** bewerkt de belangrijkste parameters van het CWF-model
-  (`model_config.cwf_params`): de betrouwbaarheid en minimale breedte van het
-  interval, de shrinkage naar vergelijkbare opleidingen, de recency-alpha, de
-  drempels van het betrouwbaarheidslabel, het eerste trainingsjaar en het
-  verdelen van herkomst *Onbekend*. De overige CWF-parameters (bijv.
-  `predefined_priors` en `year_weight_overrides`) staan in het tabblad **JSON**.
-  Ongeldige waarden worden bij het opslaan geweigerd met een melding.
-- **Ensemble-uitzondering** (`ensemble_override_cumulative`) en **Uitgesloten
-  van combined-modus** (`exclude_from_combined`) gebruiken dezelfde zoekbare
-  opleiding-keuzelijst als *Filteren* en *Numerus fixus*, met dit verschil: je
-  kunt hier zowel een Isatcode als een vrij getypte opleidingsnaam invoeren,
-  omdat deze twee secties historisch op de leesbare naam kunnen keyen (zie
-  [Configuratie → `ensemble_override_cumulative`](configuratie.md#ensemble_override_cumulative-ensemble-uitzondering-per-opleiding)).
-- **Validatie — telbestand** stelt de datakwaliteitscontrole in die vóór de
-  pipeline start draait: het scheidingsteken, de kolom waarop validatiefouten
-  worden gegroepeerd, de toegestane herkomstcodes en de verplichte kolommen.
-  De kop toont het ingestelde scheidingsteken (bijv. *komma* voor een
-  SQL-export, *puntkomma* voor het legacy Studielink-formaat). Zonder deze kaart gebruikte de GUI altijd de ingebouwde package-defaults en
-  negeerde ze een eventueel `validation`-blok in je `configuration.json`.
-  Toegestane herkomstcodes en verplichte kolommen bewerk je als een lijst
-  chips: typ een waarde en klik *Toevoegen*, of klik de **×** op een chip om
-  hem te verwijderen.
-
-Het tabblad **JSON** toont niet alleen je volledige configuratie als
-doorzoekbare boom, maar is ook **direct bewerkbaar** — inclusief secties zonder
-eigen formulierkaart (bijv. `model_features`, `columns`, `cumulative_input`).
-Wijzig de boom of schakel naar de code-weergave, en klik **"Opslaan vanuit
-JSON"** om weg te schrijven naar `configuration.json`. Dezelfde validatie als
-de andere tabbladen geldt hier ook (bijv. moeten de ensemble-gewichten per
-groep optellen tot 1,0): bij een fout verschijnt een melding onder de
-JSON-boom en wordt er niets opgeslagen. Na een geslaagde opslag herlaadt de
-pagina, zodat de tabbladen Basis en Geavanceerd de nieuwe waarden tonen.
-Bewerk daarom niet gelijktijdig in de JSON-tab en de andere tabbladen — wat je
-laatst opslaat wint.
-
-Naast de vier stappen is er een **Benchmark & tune**-tab: vergelijk alternatieve
-modellen (met de winnaar gemarkeerd) en stem hyperparameters af, waarna je de
-gevonden parameters met één klik naar de configuratie kopieert. Kies je bij de
-benchmark de dataset *CWF*, dan draait een backtest van het CWF-model per
-afgerond collegejaar en zet de tabel het CWF-model af tegen de naïeve
-voorspelling (instroom van vorig jaar).
-
-De pagina **Methodologie** (via de startpagina) beschrijft alle vier de sporen en
-toont ze in het stroomdiagram; het CWF-model staat daar als eigen band die direct
-naar de voorspelde instroom loopt.
+Onder **Meer opties** kun je het inlezen overslaan, bekende waarschuwingen verbergen en
+het commando voor de opdrachtregel kopiëren.
 
 ## Resultaten bekijken
 
-**Kies jaar en week.** Bevat je run meerdere collegejaren of voorspelweken, dan
-kies je bovenaan welke je bekijkt. De pagina opent met het laatste jaar en de
-laatste week daarvan. Tegels, tabel en totalen gaan altijd over die ene keuze:
-voorspellingen uit verschillende weken gaan over dezelfde studenten en mag je dus
-niet optellen.
+De eerste keer kun je een korte **rondleiding** volgen. De pagina opent met het laatste
+jaar en de laatste week.
 
-**Totale voorspelling.** De eerste tegel telt alle voorspellingen van het gekozen
-jaar en de gekozen week op. Is de werkelijke instroom van al die rijen bekend, dan
-staat die eronder. Combinaties zonder voorspelling tellen niet mee; de pagina meldt
-hoeveel dat er zijn. Er staat bewust geen interval bij het totaal: de intervallen
-gelden per opleiding × herkomst × examentype en zijn niet op te tellen.
+**Jaar en week.** Met de weekschuif loop je door de weken; met de afspeelknop zie je het
+hele seizoen voorbijkomen. Alles op de pagina gaat over de gekozen week. Voorspellingen
+uit verschillende weken gaan over dezelfde studenten en mag je dus niet optellen.
 
-**Zoeken en filteren.** Zoek op naam of code en filter op herkomst, examentype en,
-bij een CWF-run, het label. Onder de filters staan het aantal rijen en het totaal
-van je selectie. De filters gelden alleen voor de tabel, niet voor de tegels.
+**Totale voorspelling.** Het grote getal telt alle prognoses op. Is de werkelijke instroom
+van al die opleidingen bekend, dan staat die eronder. De as van de grafiek begint niet bij
+0, zodat verschillen tussen weken zichtbaar zijn: lees dus de getallen, niet alleen de lijn.
 
-**Uitleg bij de tabel.** Het blok *Hoe lees je deze tabel?* legt het label, het
-interval en de MAPE uit, met de grenzen uit jouw configuratie. Label en MAPE kunnen
-een andere kleur hebben: het label zegt **vooraf** hoe zeker de voorspelling is, de
-MAPE **achteraf** hoe goed hij was.
+Bij het totaal staat bewust geen marge. De marges gelden per opleiding en herkomst en
+kun je niet optellen. Je ziet daarom de marge bij een **doorsnee opleiding**: bij 41% is
+de marge van een opleiding met 100 verwachte studenten ongeveer 41 studenten breed.
 
-**Detailvenster.** Klik op een opleiding voor:
+**Is het model beter dan vorig jaar aanhouden?** Deze kaart vergelijkt het model met de
+eenvoudigste voorspelling die je kunt doen: evenveel studenten als vorig jaar. *14%
+ernaast* betekent: alle afwijkingen opgeteld, te hoog en te laag, zijn 14% van de
+werkelijke instroom. Grote opleidingen tellen dus zwaarder. Alleen opleidingen waarvan de
+prognose, de werkelijke instroom én de instroom van vorig jaar bekend zijn doen mee. Is
+vorig jaar aanhouden beter, dan staat dat er ook. Voor een jaar dat nog loopt is er geen
+vergelijking; gebruik dan de [benchmark](#benchmark).
 
-- de voorspelling naast de werkelijke instroom, met het interval als foutbalk;
-- een toelichting op het label. De uitvoer bevat wel de vulgraad, maar niet de
-  fouten uit eerdere jaren. Ligt het niet aan de vulgraad, dan noemt de toelichting
-  daarom de redenen die overblijven. Bij een voorspelling van 0 studenten is het
-  label altijd Rood. Zie
-  [Betrouwbaarheidslabel](methodologie/cwf.md#betrouwbaarheidslabel) voor de regels;
-- het **aanmeldverloop**: de gewogen vooraanmelders plus inschrijvingen per week,
-  met hooguit drie eerdere jaren ter vergelijking. Dat is ook waar het model mee
-  rekent: na de aanmelddeadline worden vooraanmelders inschrijvingen. Ontbreken
-  inschrijvingen in je data, dan daalt de lijn in de late weken. De stippellijn is de voorspelweek; wat erna komt,
-  kende het model nog niet. Het verloop komt uit de huidige invoerbestanden van je
-  project. Heb je die na de run vervangen, dan kan het afwijken van wat het model
-  zag. Bij een project zonder cumulatief invoerbestand is er geen verloop.
+**Per opleiding.** De grafiek toont de grootste twaalf opleidingen uit je selectie: de
+prognose (blauwe stip), de marge (balk in de kleur van het label) en de werkelijke
+instroom (donkere ruit). Ligt de ruit buiten de balk, dan viel de uitkomst buiten de
+marge. Zoeken en filteren geldt voor deze grafiek en de tabel, niet voor het totaal.
 
-**Download uitkomsten** geeft een zip met alle uitvoer van het project: de
-Excel-bestanden en de dashboards.
+!!! tip "Het label en de fout zeggen iets anders"
+    Het label (Groen, Oranje of Rood) zegt **vooraf** hoe zeker de prognose is. De fout
+    zegt **achteraf** hoe goed hij was. Een groene prognose kan er dus toch naast zitten.
+    De regels staan bij [Betrouwbaarheidslabel](methodologie/cwf.md#betrouwbaarheidslabel).
+
+### Eén opleiding bekijken
+
+Klik op een opleiding voor een venster met:
+
+- de prognose, de marge, de werkelijke instroom en het verloop per week;
+- waarom de opleiding dit label heeft. De uitvoer bevat wel hoeveel aanmeldingen er
+  meestal binnen zijn, maar niet de fouten uit eerdere jaren. Ligt het niet aan het
+  eerste, dan noemt de uitleg de redenen die overblijven;
+- **Wat als er meer of minder aanmeldingen zijn?** Met de schuif zie je hoe de prognose
+  verandert;
+- het **aanmeldverloop** met hooguit drie eerdere jaren. Dat komt uit de huidige
+  bestanden van je project. Heb je die na de run vervangen, dan kan het afwijken;
+- **Maak hier één A4 van**: een overzicht van deze opleiding om te printen of als pdf te
+  bewaren, bijvoorbeeld voor een gesprek met de opleiding.
+
+!!! warning "Wat de wat-als-schuif niet doet"
+    De schuif rekent met de formule van het model: alleen het deel van de prognose dat op
+    de aanmeldingen van nu leunt, verandert mee. Vroeg in het seizoen is dat deel klein en
+    verandert de prognose dus nauwelijks. De marge en het label rekent de schuif niet
+    opnieuw uit, en een maximum door een numerus fixus telt niet mee. Het is een
+    gevoeligheidstest, geen nieuwe voorspelling.
+
+### Delen en presenteren
+
+- **Dashboards om te delen** opent twee zelfstandige pagina's: *Per opleiding* en
+  *Eindoverzicht*. Zie [Output begrijpen](output-begrijpen.md#interactief-dashboard).
+- **Download uitkomsten** geeft een zip met de Excel-bestanden en de dashboards.
+- **Presenteren** rechtsboven maakt alles groter en verbergt het menu, handig op een
+  beamer. Met de knoppen onderin ga je naar een andere pagina; met Esc stop je.
+
+## Benchmark
+
+Hoe goed was het model in eerdere jaren? Op deze pagina doe je alsof het toen is: het
+model voorspelt afgeronde jaren opnieuw, met alleen de kennis van dat moment. Daarna zie
+je per jaar hoe ver het model ernaast zat, hoe ver *evenveel als vorig jaar* ernaast zat,
+en hoe vaak de werkelijke instroom binnen de marge viel.
+
+De week staat op 14, begin april. Probeer ook een vroege en een late week. Hoe de meting
+werkt lees je bij [Benchmarks](methodologie/benchmarks.md#cwf-model).
+
+## Versla het model
+
+Een spel voor een workshop of een teamoverleg. Je krijgt vijf opleidingen uit een vroege
+week, met de aanmeldingen tot nu toe en de instroom van vorig jaar. Je schat hoeveel
+studenten er beginnen en ziet daarna wie er dichterbij zat: jij of het model.
+
+Het spel laat goed zien hoe moeilijk voorspellen is. Het bewijst niet hoe goed het model
+is: vijf opleidingen zijn daarvoor te weinig. Gebruik daarvoor de benchmark. Het spel
+heeft een jaar nodig waarvan de werkelijke instroom bekend is, en slaat opleidingen met
+minder dan 15 studenten over.
 
 ## Gehoste versie (webapp)
 
@@ -366,11 +295,10 @@ werkt en kun je **al je data verwijderen**.
 
 Een voorspelling vraagt veel rekenkracht. Daarom draait de server maar een
 beperkt aantal runs tegelijk. Starten er meer mensen tegelijk een run, dan zie
-je **In de wachtrij — plek N**. Je run start vanzelf zodra er plek is; laat de
-pagina daarvoor open (sluit je hem, dan verlaat je run de rij). Met **Stop**
-verlaat je de rij ook. Je kunt één run
-tegelijk hebben; een tweede run (bijvoorbeeld in een ander tabblad) start pas
-als de eerste klaar is.
+je **In de wachtrij, plek N**. Je run start vanzelf zodra er plek is. Je mag
+intussen naar een andere pagina van de app. Sluit je de app helemaal, dan verlaat
+je run na ongeveer een minuut de rij; een run die al draait, loopt door. Met
+**Stop** verlaat je de rij ook. Je kunt één run tegelijk hebben.
 
 Een run mag standaard **30 minuten** duren; wachten in de rij telt niet mee. Zo
 houdt een vastgelopen run de rij niet op. Duurt je run langer, dan stopt hij met
@@ -475,7 +403,13 @@ proxy heen gaat wordt geweigerd.
 
 ### Capaciteit en een workshop voorbereiden
 
-Een demo-run duurt op een gewone server ongeveer een halve tot een hele minuut.
+De demo rekent de server één keer uit bij het opstarten, en opnieuw na een nieuwe versie.
+Daarna opent hij voor iedereen meteen. De ruwe databestanden staan
+er maar één keer; een kopie kost daardoor ongeveer 70 MB. Reken bij dertig deelnemers die
+de demo één keer openen op ruim 2 GB, plus wat ze zelf uploaden. Wie de demo opnieuw
+begint, krijgt een nieuwe kopie; de oude verdwijnt na de bewaartermijn.
+
+Een eigen voorspelling duurt op een gewone server een halve tot een hele minuut.
 Met `MAX_RUNS` bepaal je hoeveel runs tegelijk draaien; zet het op ongeveer het
 aantal kernen gedeeld door het aantal kernen per run
 (`STUDENTPROGNOSE_GUI_THREADS_PER_RUN`). De server downloadt de demodata één
@@ -483,16 +417,17 @@ keer en gebruikt die daarna voor iedereen.
 
 Voor een workshop:
 
-1. Zonder inloggen (standaard) hoef je niemand aan te maken. Open zelf het
-   adres en draai één keer de demo. Gebruik je inloggen, maak de deelnemers dan
+1. Start de server ruim van tevoren, zodat de demo klaarstaat. Op de startpagina staat
+   dan dat hij meteen opent. Zonder inloggen (standaard) hoef je niemand aan te maken. Gebruik je inloggen, maak de deelnemers dan
    vooraf aan met `create-users` en test zelf één login.
-2. Doe een oefenronde waarin zoveel mogelijk mensen tegelijk de demo starten.
-   Zo zie je hoe lang wachten duurt.
-3. Laat deelnemers in groepjes starten, of geef uitleg terwijl de eerste groep
-   draait.
+2. Doe een oefenronde waarin zoveel mogelijk mensen tegelijk een **eigen** voorspelling
+   starten. Zo zie je hoe lang wachten duurt.
+3. Laat deelnemers in groepjes voorspellen, of laat ze tijdens het wachten *Versla het
+   model* spelen met de demo.
 4. De werking van begin tot eind controleer je met
    `uv run --extra gui python scripts/test_gui_hosted.py`: twee browsers
-   draaien tegelijk de demo, met een wachtrij van één run. Met
+   draaien tegelijk de demo, met een wachtrij van één run, en een derde opent de
+   kant-en-klare demo. Met
    `--auth password` test je dezelfde stappen met inloggen.
 
 ## Wanneer gebruik je wat?
@@ -507,17 +442,22 @@ Voor een workshop:
 
 ## Feedback geven
 
-Rechtsonder op elke pagina staat een ronde **?**-knop (*Feedback geven*). Na het typen van je feedback
-opent **"Open in mail"** je eigen mailprogramma met een kant-en-klaar bericht aan
-`ceda@surf.nl`; de mail verstuur je daar zelf.
+Rechtsonder op elke pagina staat een ronde knop voor feedback: twee vragen met knoppen en
+één open vraag. In de gehoste versie bewaart de server je antwoorden, zonder je naam of
+werkruimte. Zet er zelf ook geen persoonsgegevens in. Lokaal opent je eigen
+mailprogramma met een bericht aan `ceda@surf.nl`; dat verstuur je zelf.
+
+De beheerder vindt de antwoorden in `feedback.jsonl` in de datamap, met op elke regel één
+ingevulde vragenlijst.
 
 ## Foutmeldingen delen
 
 De eerste keer dat je de GUI in je browser opent (in de gehoste versie: de
-eerste keer in je eigen werkruimte), vraagt een venster, nog vóór
+eerste keer in je eigen werkruimte), vraagt een balk onderin, nog vóór
 je een project kiest, of je technische foutmeldingen (zonder data) met CEDA wilt
-delen. Het venster laat zien wat er wel en niet wordt verstuurd, en je kiest ja
-of nee. Na je keuze komt de vraag niet meer terug, ook niet na "nee" of in een
+delen. Je kiest ja of nee; via *Wat wordt er gedeeld?* lees je eerst wat er wel en
+niet wordt verstuurd. De balk houdt je niet tegen: zolang je niet kiest, wordt er
+niets verstuurd. Na je keuze komt de vraag niet meer terug, ook niet na "nee" of in een
 nieuw tabblad.
 
 De keuze wordt overgenomen in elk project dat je in de GUI opent, aanmaakt of
@@ -531,7 +471,12 @@ de schakelaar opent de uitleg opnieuw. Zonder toestemming verstuurt de GUI niets
 
 ## Verhouding tot de CLI
 
-De GUI stelt exact dezelfde opties beschikbaar als de CLI (zie
-[Draaien & CLI](aan-de-slag.md)). Waar de documentatie een CLI-vlag noemt,
-correspondeert die met een veld in de interface. De onderliggende pipeline,
-modellen en uitvoerbestanden zijn identiek.
+De GUI draait dezelfde pipeline als de CLI, met `-d cwf`, `-sy f` (eerstejaars),
+`--dashboard` en `--yes`. Andere modellen, hogerejaars en volume gebruik je
+[op de opdrachtregel](aan-de-slag.md).
+
+## Herkomst van lettertypen en beeld
+
+De GUI laadt niets van andere websites. Meegeleverd zijn het lettertype Plus Jakarta Sans
+en de iconen van Font Awesome Free (beide SIL Open Font License 1.1), en illustraties en
+het logo van Npuls (CC BY-SA 4.0). De licenties staan in `gui/assets/`.

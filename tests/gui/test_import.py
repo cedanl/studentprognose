@@ -26,6 +26,6 @@ def test_theme_tokens_are_hex_colors():
 def test_demo_filtering_is_valid():
     """De demo-scope moet geldige filterwaarden bevatten."""
     from gui import filtering_io
-    from gui.pages.home import _DEMO_FILTERING
+    from gui.demo import DEMO_FILTERING
 
-    assert filtering_io.validate_filtering(_DEMO_FILTERING) == []
+    assert filtering_io.validate_filtering(DEMO_FILTERING) == []

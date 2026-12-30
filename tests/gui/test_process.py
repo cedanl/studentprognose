@@ -1,8 +1,12 @@
 """Tests voor gui.process — CLI-locator en commando-preview."""
 
+import datetime
 import os
 
-from gui.process import higher_years_source, locate_cli, preview_command, run_conflicts
+import pytest
+
+from gui.pages import run
+from gui.process import build_run_args, locate_cli, preview_command
 
 
 def test_locate_cli_finds_console_script():
@@ -19,93 +23,54 @@ def test_preview_command_formats_readable():
 
 
 def test_build_run_args_defaults():
-    from gui.process import build_run_args
-
-    # --dashboard en --yes staan in de GUI altijd aan (#322): zo hoort het
-    # dashboard op Resultaten altijd bij de laatste run.
-    assert build_run_args() == ["--dashboard", "--yes"]
+    """De GUI voorspelt altijd eerstejaars met het CWF-model, met dashboard (#322)."""
+    assert build_run_args() == ["-d", "cwf", "-sy", "f", "--dashboard", "--yes"]
 
 
 def test_build_run_args_full():
-    from gui.process import build_run_args
-
-    args = build_run_args(
-        dataset="Cumulatief",
-        cohort="Eerstejaars",
-        years="2023 2024",
-        weeks="1:38",
-        institutions=["21PC"],
-        skip_years=2,
-        noetl=True,
-        dashboard=True,
-        no_warnings=True,
-        yes=True,
-    )
+    args = build_run_args(years="2023 2024", weeks="6 10:14", noetl=True, no_warnings=True)
     assert args == [
-        "-d",
-        "c",
-        "-sy",
-        "f",
-        "-y",
-        "2023",
-        "2024",
-        "-w",
-        "1:38",
-        "--institution",
-        "21PC",
-        "-sk",
-        "2",
-        "--noetl",
-        "--dashboard",
-        "--no-warnings",
-        "--yes",
+        "-d", "cwf", "-sy", "f", "-y", "2023", "2024", "-w", "6", "10:14",
+        "--noetl", "--dashboard", "--no-warnings", "--yes",
     ]
 
 
-def test_build_run_args_splits_ranges_into_tokens():
-    from gui.process import build_run_args
+def test_run_args_are_accepted_by_the_cli(monkeypatch):
+    from studentprognose.cli import parse_args
 
-    args = build_run_args(weeks="10 : 20", yes=False, dashboard=False)
-    assert args == ["-w", "10", ":", "20"]
-
-
-def test_build_run_args_skip_zero_omitted():
-    from gui.process import build_run_args
-
-    assert "-sk" not in build_run_args(skip_years=0, yes=False)
+    args = build_run_args(years="2024", weeks="6 10:11")
+    parsed = parse_args(["studentprognose", *args])
+    assert parsed.weeks == [6, 10, 11] and parsed.years == [2024]
 
 
-def test_build_run_args_cwf():
-    from gui.process import build_run_args
-
-    args = build_run_args(dataset="CWF")
-    assert args[:2] == ["-d", "cwf"]
+@pytest.mark.parametrize("raw", ["", "6", "6 10 20", "1:38", "6 10:14"])
+def test_validate_weeks_accepts(raw):
+    assert run._validate_weeks(raw) is None
 
 
-def test_wizard_mode_choice_overrides_stored_run_dataset(monkeypatch):
-    from gui.pages import run
+@pytest.mark.parametrize("raw", ["0", "53", "abc", "10:6", "1:2:3", "0:4"])
+def test_validate_weeks_rejects(raw):
+    assert run._validate_weeks(raw)
 
-    store = {"run_settings": {"dataset": "Cumulatief", "weeks": "16"}}
+
+@pytest.mark.parametrize(
+    "today,week", [("2026-12-28", "52"), ("2026-02-04", "6"), ("2027-01-01", "52")]
+)
+def test_default_week_is_this_week(monkeypatch, today, week):
+    class Today(datetime.date):
+        @classmethod
+        def today(cls):
+            return cls.fromisoformat(today)
+
+    monkeypatch.setattr(run.datetime, "date", Today)
+    assert run._default_week() == week
+
+
+def test_prefill_keeps_other_settings(monkeypatch):
+    store = {"run_settings": {"noetl": True, "weeks": "16"}}
     monkeypatch.setattr(run, "user_settings", lambda: store)
-    run.remember_wizard_mode("cwf")
-    assert store["run_settings"] == {"dataset": "CWF", "weeks": "16"}
-    run.remember_wizard_mode("onbekend")
-    assert store["run_settings"]["dataset"] == "CWF"
-
-
-def test_stored_wizard_mode_follows_run_dataset(monkeypatch):
-    """Wizard en Uitvoeren delen één keuze: de opgeslagen dataset."""
-    from gui.pages import run
-
-    store: dict = {}
-    monkeypatch.setattr(run, "user_settings", lambda: store)
-    assert run.stored_wizard_mode() is None
-
-    run.remember_wizard_mode("cwf")
-    assert run.stored_wizard_mode() == "cwf"
-
-    store["run_settings"] = {"dataset": "Beide"}
-    assert run.stored_wizard_mode() == "both"
+    run.prefill(years=[2026], weeks="6 10")
+    assert store["run_settings"] == {"noetl": True, "years": [2026], "weeks": "6 10"}
 
 
 def test_overridden_problems_extracts_yes_and_soft_validation_lines():
@@ -130,88 +95,3 @@ def test_overridden_problems_empty_for_clean_run():
     from gui.process import overridden_problems
 
     assert overridden_problems(["Predicting first-years: 2026-10...", "Klaar."]) == []
-
-
-# ── Conflicterende run-parameters (#322) ────────────────────────────────────
-
-
-_CONFIG = {
-    "paths": {
-        "path_latest_cumulative": "data/input/totaal_cumulatief.xlsx",
-        "path_latest_cwf": "data/input/totaal_cwf.xlsx",
-    }
-}
-
-
-def _conflicts(tmp_path, **overrides):
-    params = {
-        "dataset": "Cumulatief",
-        "cohort": "Eerstejaars",
-        "skip_years": 0,
-        "project_dir": str(tmp_path),
-        "config": _CONFIG,
-    }
-    params.update(overrides)
-    return run_conflicts(**params)
-
-
-def test_run_conflicts_none_for_default_run(tmp_path):
-    assert _conflicts(tmp_path) == []
-
-
-def test_run_conflicts_cwf_with_skip_years(tmp_path):
-    errors = _conflicts(tmp_path, dataset="CWF", skip_years=2)
-    assert len(errors) == 1 and "backtest" in errors[0]
-
-
-def test_run_conflicts_skip_years_fine_for_cumulative(tmp_path):
-    assert _conflicts(tmp_path, skip_years=2) == []
-
-
-def test_run_conflicts_higher_years_without_source_file(tmp_path):
-    errors = _conflicts(tmp_path, cohort="Hogerejaars")
-    assert len(errors) == 1
-    assert "data/input/totaal_cumulatief.xlsx" in errors[0]
-
-
-def test_run_conflicts_higher_years_with_source_file(tmp_path):
-    src = tmp_path / "data" / "input" / "totaal_cwf.xlsx"
-    src.parent.mkdir(parents=True)
-    src.write_bytes(b"x")
-    assert _conflicts(tmp_path, dataset="CWF", cohort="Hogerejaars") == []
-
-
-def test_run_conflicts_higher_years_impossible_for_both(tmp_path):
-    errors = _conflicts(tmp_path, dataset="Beide", cohort="Hogerejaars")
-    assert len(errors) == 1 and "Beide" in errors[0]
-
-
-def test_higher_years_source_reads_config_paths():
-    assert higher_years_source("CWF", _CONFIG) == "data/input/totaal_cwf.xlsx"
-    assert higher_years_source("Beide", _CONFIG) is None
-    assert higher_years_source("Individueel", {}) is None
-
-
-def test_run_page_defaults_to_cwf_and_fixed_first_years():
-    """Uitvoeren kent geen cohortkeuze meer: altijd eerstejaars (#328)."""
-    from gui.pages import run
-
-    assert run.COHORT == "Eerstejaars"
-    assert "cohort" not in run._DEFAULTS
-    assert run._DEFAULTS["dataset"] == "CWF"
-    from gui.process import build_run_args
-
-    args = build_run_args(dataset="CWF", cohort=run.COHORT)
-    assert args[args.index("-sy") + 1] == "f"
-
-
-def test_wizard_defaults_to_cwf_and_marks_others_legacy():
-    """CWF is de eerste en enige aanbevolen modus; de rest is legacy (#328)."""
-    from gui.pages import wizard
-
-    assert wizard.DEFAULT_MODE == "cwf"
-    assert wizard._MODE_OPTS[0][0] == "cwf"
-    assert [o[0] for o in wizard._MODE_OPTS if o[5]] == ["cwf"]
-    legacy = wizard._mode_card_style(recommended=False, selected=False)
-    assert "opacity" in legacy
-    assert "opacity" not in wizard._mode_card_style(recommended=False, selected=True)

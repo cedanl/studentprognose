@@ -41,6 +41,8 @@ Per testjaar en per betrouwbaarheidslabel meet de benchmark:
 - **mediane relatieve breedte** van het interval (`(bovengrens − ondergrens) / prognose`);
 - de **naïeve voorspelling** (instroom van vorig jaar) als referentie.
 
+In de [grafische interface](../gui.md#benchmark) draait deze backtest op de pagina *Benchmark*. Die toont per testjaar de WAPE van het model naast die van de naïeve voorspelling (*ernaast*), en hoe vaak de instroom binnen de marge viel. De uitslag daar gaat alleen over rijen waarvan de werkelijke instroom, de prognose én de instroom van vorig jaar bekend zijn, zodat beide op dezelfde studenten worden gemeten. Het kan dus iets afwijken van de tabellen hieronder.
+
 Numerus-fixusopleidingen tellen niet mee, net als in de overige evaluaties. Er is één model en er zijn dus geen alternatieven om uit te kiezen: de benchmark beantwoordt of het CWF-model op jouw data de naïeve voorspelling verslaat en of het interval en de labels kloppen (Groen hoort duidelijk nauwkeuriger te zijn dan Rood).
 
 ## Methodologie

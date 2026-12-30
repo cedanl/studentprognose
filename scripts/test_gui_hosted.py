@@ -8,8 +8,9 @@ browser) en controleert:
 3. Beide demo's lopen van begin tot eind door, elk in de eigen opslagplek.
 4. Elke gebruiker ziet op Resultaten het eigen project, kan het eigen
    dashboard openen en de uitkomsten als zip downloaden.
-5. De serverbestandskiezer ("Bladeren") is er niet.
-6. Per inlogvariant:
+5. Daarna rekent de server de demo vooraf uit; een nieuwe deelnemer opent hem meteen.
+6. De serverbestandskiezer ("Bladeren") is er niet.
+7. Per inlogvariant:
 
    * ``--auth none`` (standaard, zoals in de workshop): geen inloggen nodig,
      elke browser een eigen werkruimte; een nieuwe browser ziet het project
@@ -17,8 +18,8 @@ browser) en controleert:
    * ``--auth password``: zonder inloggen geen toegang (ook de API en de
      dashboards niet); na uitloggen geen toegang meer.
 
-Draait de echte CLI en downloadt de demodata van GitHub (eenmaal, gedeeld),
-dus duurt het een à twee minuten en is er internet nodig::
+Draait de echte CLI drie keer en downloadt de demodata van GitHub (eenmaal, gedeeld),
+dus duurt het een paar minuten en is er internet nodig::
 
     uv run --extra gui python scripts/test_gui_hosted.py
     uv run --extra gui python scripts/test_gui_hosted.py --auth password
@@ -38,6 +39,7 @@ import shutil
 import tempfile
 import time
 import zipfile
+from collections.abc import Awaitable, Callable
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -123,11 +125,46 @@ def _outputs(key: str) -> list[str]:
     ]
 
 
+async def _ready_demo(prepare: Callable[[], Awaitable[None]], user: User, key: str) -> None:
+    """Reken de demo vooraf uit en controleer dat hij daarna meteen opent."""
+    from gui import demo
+    from gui.state import REGISTRY
+
+    await prepare()
+    _check(demo.is_ready(), "de server heeft de demo vooraf uitgerekend")
+    before = REGISTRY.for_user(key).project_dir
+    REGISTRY.for_user(key).project_dir = None
+    await user.open("/")
+    await user.should_see("opent meteen")
+    start = time.time()
+    user.find("Probeer direct met demodata").click()
+    while time.time() - start < 20:
+        await asyncio.sleep(0.2)
+        if REGISTRY.for_user(key).project_dir is not None:
+            break
+    project = REGISTRY.for_user(key).project_dir
+    _check(
+        project is not None and project != before,
+        f"de kant-en-klare demo opent in {time.time() - start:.1f} s",
+    )
+    _check(hosting.is_within(project, hosting.projects_root(key)), "als eigen kopie")
+    _check(bool(glob.glob(os.path.join(project, "data", "output", "output_*_cwf.xlsx"))),
+           "met alle uitkomsten")
+
+
 async def main() -> None:
+    from gui import demo
     from gui.run_queue import get_queue
     from gui.state import REGISTRY
 
     print(f"     inlogvariant: {ARGS.auth}")
+    # Eerst zonder kant-en-klare demo: dan rekent elke demo zelf en is de wachtrij te testen.
+    prepare = demo.prepare
+
+    async def _not_yet() -> None:
+        return None
+
+    demo.prepare = _not_yet
     async with user_simulation(main_file=os.path.join(ROOT, "gui", "app.py")) as anna:
         if ARGS.auth == "password":
             for path in ("/", "/run", "/project-dashboards/x.html"):
@@ -192,9 +229,9 @@ async def main() -> None:
         # andere gebruiker op die pagina terecht.
         await asyncio.sleep(3)
         await anna.open("/output")
-        await anna.should_see("Interactieve dashboards")
+        await anna.should_see("Dashboards om te delen")
         await bob.open("/output")
-        await bob.should_see("Interactieve dashboards")
+        await bob.should_see("Dashboards om te delen")
         bob.find("Download uitkomsten").click()
         download = await bob.download.next(timeout=10)
         with zipfile.ZipFile(io.BytesIO(download.content)) as zf:
@@ -213,6 +250,7 @@ async def main() -> None:
         _check(response.status_code == 200, "anna opent haar dashboard")
 
         if ARGS.auth == "password":
+            await _ready_demo(prepare, bob, bob_key)
             await anna.http_client.get("/logout")
             response = await anna.http_client.get("/output", follow_redirects=False)
             _check(response.status_code == 303, "na uitloggen geen toegang meer")
@@ -232,6 +270,7 @@ async def main() -> None:
                 response.status_code == 404,
                 "een nieuwe browser kan andermans dashboard niet openen",
             )
+            await _ready_demo(prepare, carla, carla_key)
     shutil.rmtree(WORK, ignore_errors=True)
     print("Geslaagd.")
 

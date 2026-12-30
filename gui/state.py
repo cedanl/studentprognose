@@ -28,9 +28,6 @@ class AppState:
         project_dir: Absolute werkmap van het gekozen project (de map waarin
             ``studentprognose init`` de structuur heeft aangemaakt). ``None`` tot
             de gebruiker een project kiest of aanmaakt.
-        wizard_mode: Modus gekozen in wizard-stap 4 (``"cumulative"``,
-            ``"individual"``, ``"both"`` of ``"cwf"``). ``None`` als de wizard nog niet
-            doorlopen is. Wordt door de run-pagina als standaardwaarde gebruikt.
         config_saved: True zodra de gebruiker de configuratie deze sessie heeft
             opgeslagen. Voedt de "afgerond"-markering van stap 2 in de zijbalk;
             een gedraaide voorspelling (:attr:`has_output`) impliceert dit ook.
@@ -39,7 +36,6 @@ class AppState:
     """
 
     project_dir: str | None = None
-    wizard_mode: str | None = None
     config_saved: bool = False
     demo_dir: str | None = None
     #: Hostmodus: de map waarbinnen ``project_dir`` moet liggen (``None`` lokaal).
@@ -102,12 +98,12 @@ class AppState:
         """True als er minstens één definitief outputbestand in het project staat.
 
         Bepaalt of de stappen "Uitvoeren" en "Resultaten" als afgerond gelden:
-        een gedraaide voorspelling laat een ``output_*.xlsx`` in ``data/output``
+        een gedraaide voorspelling laat een ``output_*_cwf.xlsx`` in ``data/output``
         achter (prelim-/testbestanden tellen niet mee).
         """
         if self.output_dir is None or not os.path.isdir(self.output_dir):
             return False
-        for path in glob.glob(os.path.join(self.output_dir, "output_*.xlsx")):
+        for path in glob.glob(os.path.join(self.output_dir, "output_*_cwf.xlsx")):
             name = os.path.basename(path)
             if name.startswith("output_prelim") or "_ci_test" in name:
                 continue
@@ -123,7 +119,7 @@ class NoActiveUserError(RuntimeError):
 
 
 #: Sleutels in de gebruikersinstellingen waarmee de state een herstart overleeft.
-_PERSISTED = ("project_dir", "wizard_mode", "demo_dir")
+_PERSISTED = ("project_dir", "demo_dir")
 _SETTINGS_KEY = "active_state"
 
 #: Boven dit aantal states in het geheugen worden states zonder project vergeten.
@@ -204,9 +200,6 @@ class _StateRegistry:
         project = saved.get("project_dir")
         if isinstance(project, str) and os.path.isdir(project) and hosting.is_within(project, root):
             state.project_dir = project
-        mode = saved.get("wizard_mode")
-        if isinstance(mode, str):
-            state.wizard_mode = mode
         demo = saved.get("demo_dir")
         if isinstance(demo, str):
             state.demo_dir = demo
