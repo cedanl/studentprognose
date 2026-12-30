@@ -19,7 +19,7 @@ from contextlib import contextmanager
 
 from nicegui import ui
 
-from gui import active_run, feedback, hosting, nav, run_history, theme
+from gui import active_run, hosting, nav, run_history, theme
 from gui.components import style
 from gui.process import overridden_problems
 from gui.state import STATE
@@ -31,7 +31,7 @@ def _navigate(route: str) -> None:
 
 def _requires_project(route: str) -> bool:
     """True als de route pas zin heeft nadat er een project is gekozen."""
-    return route not in ("/", "/wizard", "/methodologie")
+    return route not in ("/", "/wizard", "/methodologie", nav.FEEDBACK.route)
 
 
 def _step_completed(route: str) -> bool:
@@ -133,86 +133,17 @@ def _nav_item(item: nav.NavItem, active: str) -> None:
 
 
 def _feedback_button(active: str) -> None:
-    """Ronde knop rechtsonder op elke pagina die de vragenlijst opent."""
+    """Ronde knop rechtsonder die het feedbackformulier in een eigen tabblad opent.
+
+    Zo blijft staan waar je mee bezig bent, zoals een upload of een ronde van het spel.
+    """
+    if active == nav.FEEDBACK.route or not nav.is_available(nav.FEEDBACK.route):
+        return
     with ui.page_sticky(position="bottom-right", x_offset=20, y_offset=20):
-        ui.button(icon="chat", on_click=lambda: _open_feedback(active)).props(
-            'round unelevated color=accent aria-label="Feedback geven"'
+        ui.button(icon="chat").props(
+            f"round unelevated color=accent type=a href={nav.FEEDBACK.route} target=_blank "
+            'aria-label="Feedback geven (nieuw tabblad)"'
         ).tooltip("Feedback geven")
-
-
-def _open_feedback(active: str) -> None:
-    """Korte vragenlijst: twee vragen met knoppen en één open vraag."""
-    data_dir = hosting.get_config().data_dir if hosting.is_hosted() else None
-    answers: dict[str, str | None] = {}
-
-    with ui.dialog() as dialog, ui.card().classes("w-[30rem] max-w-full gap-4"):
-        with ui.row().classes("w-full items-center justify-between no-wrap"):
-            ui.label("Wat vind je ervan?").classes("text-lg font-semibold")
-            ui.button(icon="close", on_click=dialog.close).props(
-                'flat round dense color=grey-8 aria-label="Sluiten"'
-            )
-        for key, (question, options) in feedback.QUESTIONS.items():
-            with ui.column().classes("w-full gap-1"):
-                ui.label(question).classes("text-sm font-medium")
-                ui.toggle(
-                    list(options),
-                    clearable=True,
-                    on_change=lambda e, key=key: answers.__setitem__(key, e.value),
-                ).props(
-                    f'unelevated spread no-caps toggle-color=primary color=grey-3 text-color=dark '
-                    f'aria-label="{question}"'
-                ).classes("w-full")
-        text = (
-            ui.textarea("Wat ging goed, en wat kan beter?")
-            .props(f"outlined autogrow maxlength={feedback.MAX_TEXT}")
-            .classes("w-full")
-        )
-        ui.label(
-            "We bewaren je antwoorden zonder je naam. Zet er geen persoonsgegevens in."
-            if data_dir
-            else "Je mailprogramma opent met je antwoorden; je verstuurt de mail zelf naar "
-            f"{feedback.FEEDBACK_ADDRESS}. Geen mailprogramma? Kopieer dan de tekst."
-        ).classes("text-xs").style(f"color:{theme.MUTED}")
-
-        def _filled() -> str | None:
-            message = feedback.as_text(answers, text.value or "")
-            if not message:
-                ui.notify("Beantwoord eerst minstens één vraag.", type="warning")
-            return message or None
-
-        def _send() -> None:
-            message = _filled()
-            if message is None:
-                return
-            if data_dir is None:
-                ui.navigate.to(feedback.feedback_mailto(message))
-                dialog.close()
-                return
-            try:
-                feedback.store(data_dir, answers, text.value or "", active)
-            except OSError:
-                ui.notify(
-                    f"Opslaan lukte niet. Mail je feedback naar {feedback.FEEDBACK_ADDRESS}.",
-                    type="negative",
-                )
-                return
-            dialog.close()
-            ui.notify("Dank je wel! Je feedback is opgeslagen.", type="positive")
-
-        def _copy() -> None:
-            message = _filled()
-            if message is not None:
-                ui.clipboard.write(message)
-                ui.notify("Gekopieerd.", type="positive")
-
-        with ui.row().classes("w-full justify-end gap-2"):
-            if data_dir is None:
-                ui.button("Kopieer tekst", icon="content_copy", on_click=_copy).props("flat")
-            ui.button(
-                "Versturen" if data_dir else "Open in mail", icon="send", on_click=_send
-            ).props("unelevated")
-    dialog.on("hide", dialog.delete)
-    dialog.open()
 
 
 def _account_menu() -> None:

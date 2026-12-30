@@ -47,6 +47,9 @@ TOOLS: list[NavItem] = [
 #: Startpagina (geen stap, altijd bereikbaar).
 HOME = NavItem("/", "Start", "home")
 
+#: Feedbackformulier (#360); ontbreekt in het menu als de beheerder het uitzet.
+FEEDBACK = NavItem("/feedback", "Feedback", "feedback")
+
 
 # --- Registry van beschikbare (gebouwde) routes ------------------------------
 # Een pagina roept register_route() aan in zijn create(). De shell gebruikt dit
@@ -66,8 +69,9 @@ def is_available(route: str) -> bool:
 
 
 def all_items() -> list[NavItem]:
-    """Alle navigatie-items in weergavevolgorde (home, flow, tools)."""
-    return [HOME, *WIZARD_FLOW, *TOOLS]
+    """Alle navigatie-items in weergavevolgorde (home, flow, tools, feedback)."""
+    items = [HOME, *WIZARD_FLOW, *TOOLS]
+    return [*items, FEEDBACK] if is_available(FEEDBACK.route) else items
 
 
 def next_route(active: str) -> str | None:
