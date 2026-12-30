@@ -1028,6 +1028,7 @@ class _ResultsView:
                 else f"Op dit moment tellen de aanmeldingen voor {share} mee in de prognose. "
                 "De rest komt van de instroom in eerdere jaren."
             ).classes("text-xs")
+            ui.label("Een maximum door een numerus fixus telt hier niet mee.").classes("text-xs")
 
         def _update() -> None:
             change = int(slider.value)

@@ -45,7 +45,7 @@ def create() -> None:
     """Registreer de route ``/spel``."""
     nav.register_route("/spel")
 
-    @ui.page("/spel")
+    @ui.page("/spel", response_timeout=60)
     async def game_page() -> None:
         ui.add_css(_CSS)
         with page_shell(active="/spel", title="Versla het model"):

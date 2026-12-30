@@ -394,8 +394,9 @@ class _RunView:
             ui.label("Voorspelling starten?").classes("text-lg font-semibold")
             ui.label(
                 f"Je voorspelt collegejaar {years} met de aanmeldingen van "
-                f"{_weeks_text(self._weeks.value or '')}. Dit vervangt de resultaten die nu "
-                "op het scherm staan; eerdere runs blijven bewaard."
+                f"{_weeks_text(self._weeks.value or '')}. Dit vervangt de vorige "
+                "resultaten van dit project. Wil je die houden, download ze dan eerst bij "
+                "Resultaten."
             ).classes("text-sm")
 
             async def _run_confirmed() -> None:

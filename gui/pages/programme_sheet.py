@@ -46,7 +46,7 @@ body {{ background: {theme.SURFACE}; }}
 def create() -> None:
     """Registreer de route ``/a4``."""
 
-    @ui.page("/a4")
+    @ui.page("/a4", response_timeout=60)
     async def sheet_page(bestand: str = "", id: str = "") -> None:  # noqa: A002 — naam in de URL
         style.apply()
         ui.add_css(_CSS)
