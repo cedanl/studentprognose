@@ -161,6 +161,9 @@ def _register_pages() -> None:
         output,
         programme_sheet,
         run,
+        samen_landelijk,
+        samen_spiegel,
+        samen_verzoek,
         wizard,
     )
 
@@ -173,6 +176,9 @@ def _register_pages() -> None:
     methodology.create()
     game.create()
     programme_sheet.create()
+    samen_spiegel.create()
+    samen_landelijk.create()
+    samen_verzoek.create()
     feedback.create()
 
 

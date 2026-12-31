@@ -18,6 +18,10 @@ import threading
 import time
 from collections.abc import MutableMapping
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from gui.samen_verzoek import Request
 
 
 @dataclass
@@ -38,6 +42,11 @@ class AppState:
     project_dir: str | None = None
     config_saved: bool = False
     demo_dir: str | None = None
+    #: Voorbeeld *Samen*: heeft de gebruiker zijn (verzonnen) cijfers "gedeeld"?
+    mirror_shared: bool = False
+    national_shared: bool = False
+    #: Lopend één-op-één-verzoek uit de Ruilspiegel (ook verzonnen).
+    exchange: Request | None = None
     #: Hostmodus: de map waarbinnen ``project_dir`` moet liggen (``None`` lokaal).
     root: str | None = None
 
