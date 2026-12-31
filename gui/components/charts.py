@@ -10,6 +10,8 @@ betrouwbaarheidslabel. Prognose en werkelijk verschillen ook in vorm.
 
 from __future__ import annotations
 
+from math import ceil, floor
+
 from gui import theme
 from gui.applicant_curve import ApplicantCurve
 
@@ -416,5 +418,66 @@ def evidence(weeks: list[int], model: list[float], naive: list[float]) -> dict:
         "series": [
             line("Model", percent[0], theme.NPULS_BLUE, False),
             line("Evenveel als vorig jaar", percent[1], theme.HISTORY_LAST, True),
+        ],
+    }
+
+
+def sector_trend(years: list[int], group: list[float], own: list[float] | None, name: str) -> dict:
+    """Instroom als index (eerste jaar = 100): de groep in grijs, jijzelf in blauw.
+
+    Het laatste jaar is de prognose en krijgt een stippellijn. Er zijn altijd vier
+    reeksen, zodat de lijnen meebewegen als je een andere sector kiest.
+
+    Args:
+        years: Jaren; het laatste is het prognosejaar.
+        group: Index van de groep per jaar.
+        own: Eigen index per jaar, of ``None`` als je niet in de groep zit.
+        name: Naam van de groep in legenda en tooltip.
+    """
+    gap = [None] * (len(years) - 2)
+    known = [*group, *(own or [])]
+    # Strak om de lijnen heen, op ronde tientallen.
+    bottom, top = floor((min(known) - 1) / 10) * 10, ceil((max(known) + 1) / 10) * 10
+    interval = 10 if top - bottom <= 50 else 20
+
+    def pair(label: str, values: list[float] | None, color: str, z: int) -> list[dict]:
+        style = {"type": "line", "symbol": "circle", "symbolSize": 8, "z": z,
+                 "itemStyle": {"color": color}}
+        values = values or []
+        return [
+            {
+                **style,
+                "name": label,
+                "data": values[:-1],
+                "showSymbol": False,
+                "lineStyle": {"color": color, "width": 3},
+            },
+            {
+                **style,
+                "name": label,
+                # Alleen het prognosejaar krijgt een stip.
+                "data": [*gap, *({"value": v, "symbolSize": 0} for v in values[-2:-1]), *values[-1:]],
+                "lineStyle": {"color": color, "width": 3, "type": "dotted"},
+            },
+        ]
+
+    return {
+        **_base(),
+        "grid": {"left": 8, "right": 16, "top": 12, "bottom": 34, "containLabel": True},
+        "legend": {
+            "bottom": 0, "icon": "roundRect", "itemHeight": 4, "textStyle": _text(),
+            "data": [name] if own is None else ["Jij", name],
+        },
+        "tooltip": _tooltip(
+            "axis",
+            "const seen = {}; params.forEach(p => { if (p.value != null) seen[p.seriesName] = p; });"
+            "return params[0].name + Object.values(seen).map(p => `<br>${p.marker} "
+            "${esc(p.seriesName)} <b>${nl(p.value)}</b>`).join('');",
+        ),
+        "xAxis": _category_axis([str(y) for y in years], boundaryGap=False),
+        "yAxis": _value_axis(min=bottom, max=top, interval=interval),
+        "series": [
+            *pair(name, group, theme.HISTORY_LAST, 2),
+            *pair("Jij", own, theme.NPULS_BLUE, 3),
         ],
     }

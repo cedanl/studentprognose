@@ -25,3 +25,13 @@ def test_register_and_query_availability():
     assert nav.is_available(fake) is False
     nav.register_route(fake)
     assert nav.is_available(fake) is True
+
+
+def test_together_pages_need_no_project():
+    import pytest
+
+    pytest.importorskip("nicegui", reason="gui-extra niet geïnstalleerd")
+    from gui.components.layout import _requires_project
+
+    assert set(nav.TOGETHER_ROUTES) <= {item.route for item in nav.all_items()}
+    assert not any(_requires_project(route) for route in nav.TOGETHER_ROUTES)

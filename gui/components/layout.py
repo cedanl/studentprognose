@@ -31,7 +31,7 @@ def _navigate(route: str) -> None:
 
 def _requires_project(route: str) -> bool:
     """True als de route pas zin heeft nadat er een project is gekozen."""
-    return route not in ("/", "/wizard", "/methodologie", nav.FEEDBACK.route)
+    return route not in ("/", "/wizard", "/methodologie", nav.FEEDBACK.route, *nav.TOGETHER_ROUTES)
 
 
 def _step_completed(route: str) -> bool:
@@ -319,6 +319,8 @@ def _present_bar() -> None:
             ("/output", "Resultaten"),
             ("/benchmark", "Benchmark"),
             ("/spel", "Versla het model"),
+            ("/samen/spiegel", "Ruilspiegel"),
+            ("/samen/landelijk", "Landelijk beeld"),
             ("/methodologie", "Zo werkt het"),
         ):
             if STATE.is_initialised or not _requires_project(route):

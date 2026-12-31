@@ -41,8 +41,13 @@ WIZARD_FLOW: list[NavItem] = [
 TOOLS: list[NavItem] = [
     NavItem("/benchmark", "Benchmark", "leaderboard"),
     NavItem("/spel", "Versla het model", "sports_esports"),
+    NavItem("/samen/spiegel", "Ruilspiegel", "sync"),
+    NavItem("/samen/landelijk", "Landelijk beeld", "groups"),
     NavItem("/methodologie", "Zo werkt het", "schema"),
 ]
+
+#: Voorbeeld met verzonnen cijfers over samenwerken; werkt ook zonder project.
+TOGETHER_ROUTES = ("/samen/spiegel", "/samen/landelijk")
 
 #: Startpagina (geen stap, altijd bereikbaar).
 HOME = NavItem("/", "Start", "home")

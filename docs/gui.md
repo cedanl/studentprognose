@@ -79,8 +79,9 @@ De zijbalk toont vier stappen in volgorde, met een vinkje bij wat klaar is.
 | **3. Uitvoeren** | Jaar en week kiezen en de voorspelling starten |
 | **4. Resultaten** | De prognose bekijken, vergelijken en delen |
 
-Daaronder staan [Benchmark](#benchmark), [Versla het model](#versla-het-model) en *Zo
-werkt het*, een korte uitleg van het model. Er is één project tegelijk open. Met
+Daaronder staan [Benchmark](#benchmark), [Versla het model](#versla-het-model),
+[Ruilspiegel en Landelijk beeld](#samen-voorbeeld-van-samenwerking) en *Zo werkt het*,
+een korte uitleg van het model. Er is één project tegelijk open. Met
 **Project sluiten** rechtsboven ga je naar een ander project; je bestanden blijven staan.
 
 ### Stap 1: Project
@@ -233,6 +234,53 @@ Het spel laat goed zien hoe moeilijk voorspellen is. Het bewijst niet hoe goed h
 is: vijf opleidingen zijn daarvoor te weinig. Gebruik daarvoor de benchmark. Het spel
 heeft een jaar nodig waarvan de werkelijke instroom bekend is, en slaat opleidingen met
 minder dan 15 studenten over.
+
+## Samen: voorbeeld van samenwerking
+
+De pagina's **Ruilspiegel** en **Landelijk beeld** laten zien wat instellingen aan elkaar
+kunnen hebben. Je hebt er geen project voor nodig. Ze zijn bedoeld voor een workshop: bij
+elke opleiding en sector staat een vraag om samen te bespreken.
+
+!!! warning "Alle cijfers zijn verzonnen"
+    Deze pagina's gebruiken fictieve cijfers en fictieve instellingen. Er wordt
+    niets verstuurd en je eigen project wordt niet gelezen. Trek er dus geen
+    conclusies uit; ze zijn bedoeld om het gesprek over samenwerken te starten.
+
+Het principe is **geef om te krijgen**: je ziet eerst precies welke cijfers je zou
+delen, en pas daarna gaat de vergelijking open. Met **Trek mijn cijfers terug** sluit
+je hem weer.
+
+- **Ruilspiegel** vergelijkt je prognose per opleiding met die van vergelijkbare
+  opleidingen. Je ziet of je afwijkt, en of het verschil al in de aanmeldingen zit
+  of pas daarna ontstaat.
+- **Landelijk beeld** vergelijkt je instroom per sector met die van alle
+  deelnemers samen: speelt een daling overal, of vooral bij jou? *Landelijk*
+  betekent hier alle deelnemende instellingen, niet heel Nederland.
+
+### Vergelijken met één hogeschool
+
+Het groepscijfer laat zien dát je afwijkt. Om te begrijpen waaróm, kun je bij een
+opleiding in de Ruilspiegel kiezen voor **Vergelijk met een hogeschool**. In dit
+voorbeeld speel je beide kanten:
+
+1. **Kiezen.** Je kiest een hogeschool die gevonden wil worden, schrijft een korte vraag
+   en kiest wat jullie delen.
+2. **Antwoord.** Je wisselt naar de andere hogeschool en beslist: *Akkoord*, minder
+   delen, of *Nu niet*.
+3. **Samen inzien.** Na akkoord zien jullie allebei precies hetzelfde.
+4. **Gesprek.** Je kiest een moment en krijgt drie vragen mee.
+
+Drie regels gelden altijd. Niemand ziet cijfers vóór een akkoord. Wat de een niet deelt,
+ziet de ander ook niet. En stoppen of weigeren kan zonder uitleg. Wat iemand al heeft
+gezien, kun je niet terugnemen. In het echt horen daar dus vooraf afspraken bij, ook over
+mededinging en vertrouwelijkheid.
+
+### Waarom deze grenzen?
+
+Twee keuzes houden de vergelijking eerlijk. Een groepscijfer verschijnt pas vanaf
+**vijf andere instellingen**, zodat niemand te herleiden is. En een verschil tot en
+met **vier procentpunt** heet *in lijn*, omdat zo'n verschil bij een kleine opleiding
+al door een paar studenten ontstaat.
 
 ## Gehoste versie (webapp)
 

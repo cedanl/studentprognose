@@ -67,3 +67,19 @@ def test_options_are_json_serialisable():
     json.dumps(charts.programmes([_row()]), allow_nan=False)
     json.dumps(charts.season([1], [_row()], 0), allow_nan=False)
     json.dumps(charts.evidence([6, 10], [0.2, 0.1], [0.3, 0.3]), allow_nan=False)
+
+
+def test_sector_trend_keeps_series_count_and_dots_only_the_forecast():
+    years = [2024, 2025, 2026, 2027]
+    group, own = [100, 98, 97, 90], [100, 99, 95, 85]
+    both = charts.sector_trend(years, group, own, "Hogescholen")
+    alone = charts.sector_trend(years, group, None, "Universiteiten")
+    assert len(both["series"]) == len(alone["series"]) == 4
+    solid, dotted = both["series"][2:]
+    assert solid["data"] == [100, 99, 95]
+    assert dotted["data"] == [None, None, {"value": 95, "symbolSize": 0}, 85]
+    assert dotted["lineStyle"]["type"] == "dotted"
+    assert dotted["lineStyle"]["color"] == theme.NPULS_BLUE
+    assert alone["legend"]["data"] == ["Universiteiten"]
+    assert both["yAxis"]["min"] < 85 and both["yAxis"]["max"] > 100
+    json.dumps(both)
